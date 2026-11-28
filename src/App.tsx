@@ -9,11 +9,15 @@ import {
   Users,
   Layers,
   LogOut,
-  Sparkles,
   Zap,
   Globe,
   ArrowRight,
   User as UserIcon,
+  Menu,
+  X,
+  Cpu,
+  ShieldCheck,
+  HeartPulse,
 } from 'lucide-react';
 import { ClaimLab } from './components/ClaimLab';
 import { BeliefEngine } from './components/BeliefEngine';
@@ -24,6 +28,7 @@ import { PrivacyBoundaryVisualizer } from './components/PrivacyBoundaryVisualize
 import { LandingPage } from './components/LandingPage';
 import { AuthModal } from './components/AuthModal';
 import { VeriWellLogo } from './components/VeriWellLogo';
+import { Component as BgGradient } from '@/components/ui/bg-gredient';
 import { subscribeToAuth, signOutUser, signInAsJudgeDemo, signInAsGuestDemo, AuthUser } from './services/firebase/auth';
 import { translations, Language } from './i18n/translations';
 
@@ -35,6 +40,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('claim-lab');
   const [lang, setLang] = useState<Language>('en');
   const [showArchVisualizer, setShowArchVisualizer] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [selectedClaimForBelief, setSelectedClaimForBelief] = useState<{
@@ -56,6 +62,7 @@ export function App() {
     setSelectedClaimForBelief({ claimText, evidenceExcerpt });
     setActiveTab('belief-engine');
     setViewMode('workspace');
+    setIsMobileSidebarOpen(false);
   };
 
   // 1-Click Judge launch directly into the live workspace
@@ -67,9 +74,10 @@ export function App() {
     }
     setViewMode('workspace');
     setActiveTab('claim-lab');
+    setIsMobileSidebarOpen(false);
   };
 
-  // Direct feature launch from landing bento cards
+  // Direct feature launch from landing cards
   const handleLaunchFeature = async (tab: WorkspaceTab) => {
     if (!currentUser) {
       try {
@@ -80,106 +88,391 @@ export function App() {
     }
     setActiveTab(tab);
     setViewMode('workspace');
+    setIsMobileSidebarOpen(false);
   };
 
   const handleSignOut = async () => {
     await signOutUser();
     setViewMode('landing');
+    setIsMobileSidebarOpen(false);
   };
 
-  const isJudge = currentUser?.displayName?.includes('Judge') || currentUser?.isAnonymous;
+  const isGoogleUser = Boolean(currentUser?.email && !currentUser?.isAnonymous);
+  const isJudge = !isGoogleUser && Boolean(
+    currentUser?.displayName?.includes('Judge') ||
+    (currentUser?.isAnonymous && !currentUser?.email)
+  );
 
-  const tabBtnClass = (tab: WorkspaceTab) =>
-    `flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl transition-all font-bold text-xs border ${
-      activeTab === tab
-        ? 'bg-forest-950 text-white border-forest-950 shadow-[2px_2px_0px_0px_#064E3B] ring-2 ring-emerald-500/50'
-        : 'bg-white text-forest-800 border-forest-900/15 hover:text-forest-950 hover:bg-emerald-50/70 hover:border-emerald-600/50 shadow-sm'
-    }`;
+  const getUserDisplayName = () => {
+    if (isGoogleUser) {
+      if (currentUser?.displayName && currentUser.displayName.trim() !== '') {
+        return currentUser.displayName;
+      }
+      if (currentUser?.email) {
+        const emailPrefix = currentUser.email.split('@')[0];
+        return emailPrefix
+          .split(/[._-]/)
+          .map((p) => p.charAt(0).toUpperCase() + p.slice(1))
+          .join(' ');
+      }
+      return 'Google User';
+    }
+    if (isJudge) {
+      return isHindi ? 'जज डेमो' : 'Judge Demo';
+    }
+    return currentUser?.displayName || (isHindi ? 'अतिथि मरीज' : 'Guest Patient');
+  };
 
+  const navItems: Array<{ id: WorkspaceTab; label: string; icon: typeof Shield }> = [
+    { id: 'claim-lab', label: t.tabs.claimLab, icon: Shield },
+    { id: 'belief-engine', label: t.tabs.beliefEngine, icon: Lock },
+    { id: 'family-bridge', label: t.tabs.familyBridge, icon: Users },
+    { id: 'stories', label: t.tabs.stories, icon: BookOpen },
+    { id: 'monitor', label: t.tabs.monitor, icon: Activity },
+  ];
+
+  // ─── WORKSPACE DASHBOARD VIEW (Left Sidebar + Right Content Canvas) ───
+  if (viewMode === 'workspace') {
+    const SidebarContent = (
+      <div className="flex flex-col justify-between h-full bg-white p-5">
+        <div className="space-y-6">
+          {/* Top User Profile Header (Reference-Aligned) */}
+          <div className="flex items-start justify-between gap-2 pb-4 border-b border-plum-100">
+            <div className="flex items-center gap-3 min-w-0">
+              {currentUser?.photoURL ? (
+                <img
+                  src={currentUser.photoURL}
+                  alt="User Avatar"
+                  className="w-10 h-10 rounded-full border border-plum-200 object-cover flex-shrink-0"
+                  referrerPolicy="no-referrer"
+                />
+              ) : isGoogleUser ? (
+                <div className="w-10 h-10 rounded-full bg-plum-950 text-lime-400 flex items-center justify-center text-sm font-bold flex-shrink-0">
+                  {getUserDisplayName().charAt(0).toUpperCase()}
+                </div>
+              ) : isJudge ? (
+                <div className="w-10 h-10 rounded-full bg-lime-100 text-plum-950 border border-lime-300 flex items-center justify-center flex-shrink-0">
+                  <Zap className="w-4 h-4 fill-lime-500 text-plum-950" />
+                </div>
+              ) : (
+                <div className="w-10 h-10 rounded-full bg-plum-100 text-plum-800 flex items-center justify-center flex-shrink-0">
+                  <UserIcon className="w-4 h-4" />
+                </div>
+              )}
+
+              <div className="min-w-0">
+                <div className="font-bold text-sm text-plum-950 truncate">
+                  {getUserDisplayName()}
+                </div>
+                <div className="text-[11px] text-plum-500 truncate">
+                  {isGoogleUser && currentUser?.email
+                    ? currentUser.email
+                    : isJudge
+                    ? (isHindi ? 'हैकाथॉन मूल्यांकन सत्र' : 'Evaluator Session')
+                    : (isHindi ? 'ऑन-डिवाइस प्राइवेट सत्र' : 'On-Device Session')}
+                </div>
+                <span className="inline-block mt-0.5 text-[10px] font-semibold text-magenta-600">
+                  {isGoogleUser ? 'Verified' : 'Hybrid AI'}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (isMobileSidebarOpen) {
+                  setIsMobileSidebarOpen(false);
+                } else {
+                  setViewMode('landing');
+                }
+              }}
+              title={isMobileSidebarOpen ? 'Close menu' : 'Return to Public Site'}
+              className="p-1.5 rounded-lg text-plum-400 hover:text-plum-950 hover:bg-plum-50 transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Vertical Navigation Links */}
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setIsMobileSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all text-left ${
+                    isActive
+                      ? 'bg-plum-100/80 text-plum-950 font-semibold border border-plum-200/60 shadow-subtle'
+                      : 'text-plum-700 hover:bg-plum-50 hover:text-plum-950 border border-transparent'
+                  }`}
+                >
+                  <Icon
+                    className={`w-4 h-4 flex-shrink-0 ${
+                      isActive ? 'text-magenta-600' : 'text-plum-500'
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+
+            <div className="pt-3 mt-3 border-t border-plum-100 space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowArchVisualizer(!showArchVisualizer);
+                  setIsMobileSidebarOpen(false);
+                }}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition-all text-left ${
+                  showArchVisualizer
+                    ? 'bg-lime-100/80 text-plum-950 font-semibold border border-lime-300/70'
+                    : 'text-plum-700 hover:bg-plum-50 hover:text-plum-950 border border-transparent'
+                }`}
+              >
+                <Layers className={`w-4 h-4 flex-shrink-0 ${showArchVisualizer ? 'text-lime-700' : 'text-plum-500'}`} />
+                <span className="truncate">{isHindi ? 'आर्किटेक्चर व्यू' : 'Architecture View'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode('landing');
+                  setIsMobileSidebarOpen(false);
+                }}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium text-plum-700 hover:bg-plum-50 hover:text-plum-950 transition-all text-left"
+              >
+                <Globe className="w-4 h-4 flex-shrink-0 text-plum-500" />
+                <span className="truncate">{isHindi ? 'मुख्य वेबसाइट' : 'Public Website'}</span>
+              </button>
+            </div>
+          </nav>
+        </div>
+
+        {/* Bottom Privacy Status Card + Sign Out Button (Reference-Aligned) */}
+        <div className="space-y-3 pt-4 border-t border-plum-100">
+          <div className="bg-plum-50/90 border border-plum-100 rounded-xl p-4 space-y-1">
+            <div className="flex items-center justify-between text-[11px] font-semibold text-plum-600">
+              <span>{isHindi ? 'क्लाउड डेटा लीकेज' : 'Private Data Egress'}</span>
+              <ShieldCheck className="w-4 h-4 text-lime-600" />
+            </div>
+            <div className="text-2xl font-bold text-plum-950 tracking-tight">0 KB</div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="btn-magenta w-full py-2.5 px-4 text-xs font-semibold gap-2"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>{isHindi ? 'साइन आउट' : 'Sign Out'}</span>
+          </button>
+        </div>
+      </div>
+    );
+
+    return (
+      <div className="min-h-screen flex flex-col lg:flex-row bg-plum-50/50 selection:bg-lime-200 selection:text-plum-950 font-sans">
+        {/* Desktop Fixed Left Sidebar */}
+        <aside className="hidden lg:block w-72 flex-shrink-0 border-r border-plum-100 bg-white sticky top-0 h-screen z-30">
+          {SidebarContent}
+        </aside>
+
+        {/* Mobile Drawer Sidebar */}
+        {isMobileSidebarOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <div
+              className="fixed inset-0 bg-plum-950/40 backdrop-blur-xs"
+              onClick={() => setIsMobileSidebarOpen(false)}
+            />
+            <aside className="relative w-72 max-w-[85vw] h-full bg-white shadow-2xl z-10">
+              {SidebarContent}
+            </aside>
+          </div>
+        )}
+
+        {/* Right Side Content Column */}
+        <div className="flex-1 min-w-0 flex flex-col relative isolate">
+          <BgGradient
+            gradientFrom="#ffffff"
+            gradientTo="#f3e8ff"
+            gradientSize="135% 125%"
+            gradientPosition="80% 10%"
+            gradientStop="45%"
+          />
+
+          {/* Top Lime-Magenta Hairline */}
+          <div className="h-1 bg-gradient-to-r from-lime-400 via-mint-500 to-magenta-600" />
+
+          {/* Emergency Banner */}
+          <div className="bg-rose-50/90 text-rose-900 border-b border-rose-200/70 px-4 py-1.5 text-[11px] font-medium text-center flex items-center justify-center gap-2">
+            <AlertCircle className="w-3.5 h-3.5 text-rose-600 flex-shrink-0" />
+            <span>{t.emergencyBanner}</span>
+          </div>
+
+          {/* Right-Side Top Greeting Header Bar */}
+          <header className="bg-white/90 backdrop-blur-md border-b border-plum-100 px-4 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-20">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setIsMobileSidebarOpen(true)}
+                className="lg:hidden p-2 rounded-lg border border-plum-200 text-plum-800 hover:bg-plum-50"
+                title="Open Navigation"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h1 className="text-base sm:text-lg font-bold text-plum-950 truncate">
+                    {isHindi ? `नमस्ते, ${getUserDisplayName()}` : `Welcome back, ${getUserDisplayName()}`}
+                  </h1>
+                  <HeartPulse className="w-4 h-4 text-magenta-600 flex-shrink-0" />
+                </div>
+                <p className="text-xs text-plum-600 truncate">
+                  {isHindi
+                    ? 'क्लाउड में दावों की जांच करें, निजी चिंताएं डिवाइस पर सुरक्षित रखें।'
+                    : 'Verify viral claims in the cloud, keep personal health fears on-device.'}
+                </p>
+              </div>
+            </div>
+
+            {/* Right Controls: Language Switcher + Architecture Toggle + Status Pill */}
+            <div className="flex items-center gap-2.5 flex-shrink-0">
+              <div className="flex items-center gap-0.5 bg-plum-50 p-1 rounded-lg border border-plum-200/80 text-xs font-medium">
+                <button
+                  type="button"
+                  onClick={() => setLang('en')}
+                  className={`px-2 py-1 rounded-md transition-colors ${
+                    lang === 'en' ? 'bg-white text-plum-950 shadow-sm font-semibold' : 'text-plum-600 hover:text-plum-950'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLang('hi')}
+                  className={`px-2 py-1 rounded-md transition-colors ${
+                    lang === 'hi' ? 'bg-white text-plum-950 shadow-sm font-semibold' : 'text-plum-600 hover:text-plum-950'
+                  }`}
+                >
+                  हिन्दी
+                </button>
+              </div>
+
+              <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-plum-200/80 shadow-subtle text-xs font-semibold text-plum-950">
+                <Cpu className="w-3.5 h-3.5 text-lime-600" />
+                <span>{isHindi ? 'हाइब्रिड AI सक्रिय' : 'Hybrid AI Active'}</span>
+              </div>
+            </div>
+          </header>
+
+          {/* Main Dashboard Workspace Panel */}
+          <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
+            {showArchVisualizer && (
+              <div className="transition-all duration-300 animate-fade-in">
+                <PrivacyBoundaryVisualizer lang={lang} />
+              </div>
+            )}
+
+            <div key={activeTab} className="animate-fade-in">
+              {activeTab === 'claim-lab' && (
+                <ClaimLab
+                  onSelectClaimForBelief={handleSelectClaimForBelief}
+                  lang={lang}
+                />
+              )}
+
+              {activeTab === 'belief-engine' && (
+                <BeliefEngine
+                  initialClaimText={selectedClaimForBelief?.claimText}
+                  initialEvidenceExcerpt={selectedClaimForBelief?.evidenceExcerpt}
+                  lang={lang}
+                />
+              )}
+
+              {activeTab === 'family-bridge' && (
+                <FamilyBridge lang={lang} />
+              )}
+
+              {activeTab === 'stories' && (
+                <EvidenceStories lang={lang} />
+              )}
+
+              {activeTab === 'monitor' && (
+                <HybridMonitor lang={lang} />
+              )}
+            </div>
+          </main>
+        </div>
+
+        {/* Auth Modal */}
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+          onSuccess={() => {
+            setViewMode('workspace');
+            setActiveTab('claim-lab');
+          }}
+          lang={lang}
+        />
+      </div>
+    );
+  }
+
+  // ─── PUBLIC LANDING WEBSITE VIEW ───
   return (
-    <div className="min-h-screen bg-cream-100 flex flex-col selection:bg-sage-300 selection:text-forest-950 font-sans">
-      {/* Top Dual-Domain Color Identity Hairline */}
-      <div className="h-1 bg-gradient-to-r from-emerald-500 via-teal-400 to-sky-500" />
+    <div className="min-h-screen bg-white flex flex-col selection:bg-lime-200 selection:text-plum-950 font-sans">
+      {/* Top Lime-Magenta Accent Hairline */}
+      <div className="h-1 bg-gradient-to-r from-lime-400 via-mint-500 to-magenta-600" />
 
-      {/* Top Emergency Safety Banner - Refined Clinical Tone */}
-      <div className="bg-rose-50 text-rose-900 border-b border-rose-200/90 px-4 py-2 text-xs font-semibold text-center flex items-center justify-center gap-2">
-        <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+      {/* Top Emergency Safety Banner */}
+      <div className="bg-rose-50/90 text-rose-900 border-b border-rose-200/70 px-4 py-1.5 text-[11px] font-medium text-center flex items-center justify-center gap-2">
+        <AlertCircle className="w-3.5 h-3.5 text-rose-600 flex-shrink-0" />
         <span>{t.emergencyBanner}</span>
       </div>
 
-      {/* Main Header with Adaptive Startup vs Workspace View */}
-      <header className="bg-white/95 backdrop-blur-sm border-b-2 border-forest-900 sticky top-0 z-30 shadow-[0px_2px_0px_0px_#0F172A]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-4">
-          
-          {/* ─── BRAND LOGO AREA ─── */}
-          {viewMode === 'landing' ? (
-            <a href="#" className="hover:opacity-90 transition-opacity">
-              <VeriWellLogo
-                size="md"
-                showText={true}
-                showBadge={true}
-                badgeText="Hybrid AI"
-                subtitle={isHindi ? 'क्लीनिकल साक्ष्य · ऑन-डिवाइस प्राइवेसी' : 'Clinical Truth · On-Device Privacy'}
-              />
+      {/* Main Public Header */}
+      <header className="bg-white/95 backdrop-blur-md border-b border-plum-100 sticky top-0 z-30">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
+          <a href="#" className="hover:opacity-90 transition-opacity">
+            <VeriWellLogo
+              size="md"
+              showText={true}
+              showBadge={true}
+              badgeText="Hybrid AI"
+              subtitle={isHindi ? 'क्लीनिकल साक्ष्य · ऑन-डिवाइस प्राइवेसी' : 'Clinical Truth · On-Device Privacy'}
+            />
+          </a>
+
+          <nav className="hidden lg:flex items-center gap-7 text-xs font-medium text-plum-900">
+            <a href="#how-it-works" className="hover:text-magenta-600 transition-colors">
+              {isHindi ? 'कार्यप्रणाली' : 'How It Works'}
             </a>
-          ) : (
-            <div className="flex items-center gap-2 sm:gap-3">
-              <button
-                type="button"
-                onClick={() => setViewMode('landing')}
-                className="hover:opacity-90 transition-opacity text-left"
-                title="Return to Public Site"
-              >
-                <VeriWellLogo
-                  size="sm"
-                  showText={true}
-                  showBadge={false}
-                  subtitle=""
-                />
-              </button>
+            <a href="#features" className="hover:text-magenta-600 transition-colors">
+              {isHindi ? 'सुविधाएं' : 'Modules'}
+            </a>
+            <a href="#clinical-evidence" className="hover:text-magenta-600 transition-colors">
+              {isHindi ? 'WHO साक्ष्य' : 'Clinical Grounding'}
+            </a>
+            <a href="#specs" className="hover:text-magenta-600 transition-colors">
+              {isHindi ? 'स्पेक्स' : 'Tech Specs'}
+            </a>
+          </nav>
 
-              <span className="brutal-badge bg-forest-950 text-white text-[10px] uppercase font-mono tracking-wider hidden sm:inline-block">
-                Workspace
-              </span>
-
-              <button
-                type="button"
-                onClick={() => setViewMode('landing')}
-                className="hidden md:inline-flex items-center gap-1 text-[11px] text-forest-700 hover:text-forest-950 font-bold border border-forest-900/25 px-2.5 py-1 rounded-lg hover:bg-slate-100 transition-colors"
-              >
-                <Globe className="w-3 h-3" />
-                <span>{isHindi ? 'वेबसाइट' : 'Public Site'}</span>
-              </button>
-            </div>
-          )}
-
-          {/* ─── CENTER NAVIGATION AREA (Landing Marketing Anchors) ─── */}
-          {viewMode === 'landing' && (
-            <nav className="hidden lg:flex items-center gap-6 text-xs font-semibold text-forest-700">
-              <a href="#how-it-works" className="hover:text-forest-950 transition-colors">
-                {isHindi ? 'कार्यप्रणाली' : 'How It Works'}
-              </a>
-              <a href="#features" className="hover:text-forest-950 transition-colors">
-                {isHindi ? 'सुविधाएं' : 'Features'}
-              </a>
-              <a href="#clinical-evidence" className="hover:text-forest-950 transition-colors">
-                {isHindi ? 'WHO साक्ष्य' : 'Clinical Grounding'}
-              </a>
-              <a href="#specs" className="hover:text-forest-950 transition-colors">
-                {isHindi ? 'स्पेक्स' : 'Tech Specs'}
-              </a>
-            </nav>
-          )}
-
-          {/* ─── RIGHT ACTION CONTROLS ─── */}
-          <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="flex items-center gap-2.5 flex-shrink-0">
             {/* Language Switcher */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold">
+            <div className="flex items-center gap-0.5 bg-plum-50 p-1 rounded-lg border border-plum-200/80 text-xs font-medium">
               <button
                 type="button"
                 onClick={() => setLang('en')}
-                className={`px-2 py-1 rounded-lg transition-colors ${
-                  lang === 'en' ? 'bg-white text-forest-950 shadow-sm font-black' : 'text-forest-600 hover:text-forest-950'
+                className={`px-2 py-1 rounded-md transition-colors ${
+                  lang === 'en' ? 'bg-white text-plum-950 shadow-sm font-semibold' : 'text-plum-600 hover:text-plum-950'
                 }`}
               >
                 EN
@@ -187,206 +480,72 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setLang('hi')}
-                className={`px-2 py-1 rounded-lg transition-colors ${
-                  lang === 'hi' ? 'bg-white text-forest-950 shadow-sm font-black' : 'text-forest-600 hover:text-forest-950'
+                className={`px-2 py-1 rounded-md transition-colors ${
+                  lang === 'hi' ? 'bg-white text-plum-950 shadow-sm font-semibold' : 'text-plum-600 hover:text-plum-950'
                 }`}
               >
                 हिन्दी
               </button>
             </div>
 
-            {/* In Workspace View: Architecture Visualizer Button */}
-            {viewMode === 'workspace' && (
+            <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setShowArchVisualizer(!showArchVisualizer)}
-                title="Toggle Hybrid Architecture Visualizer"
-                className={`p-2 rounded-xl border-2 border-forest-900 transition-all ${
-                  showArchVisualizer
-                    ? 'bg-forest-900 text-white shadow-[2px_2px_0px_0px_#0F172A]'
-                    : 'bg-white text-forest-900 shadow-[2px_2px_0px_0px_#0F172A] hover:bg-slate-100'
-                }`}
+                onClick={handleJudgeDirectLaunch}
+                className="btn-mint py-2 px-3.5 text-xs inline-flex items-center gap-1.5"
+                title="1-Click Direct Demo Launch for Evaluators"
               >
-                <Layers className="w-4 h-4" />
+                <Zap className="w-3.5 h-3.5 text-plum-950 fill-plum-950" />
+                <span className="hidden sm:inline">{isHindi ? 'जज डेमो' : 'Judge Demo'}</span>
               </button>
-            )}
 
-            {/* In Workspace View: Active User Profile Pill & Sign Out */}
-            {viewMode === 'workspace' ? (
-              <div className="flex items-center gap-1.5 bg-white p-1 rounded-xl border-2 border-forest-900 text-xs shadow-[2px_2px_0px_0px_#0F172A]">
-                <div className="flex items-center gap-1.5 px-2 py-1 font-bold text-forest-900">
-                  {currentUser?.photoURL ? (
-                    <img
-                      src={currentUser.photoURL}
-                      alt="Avatar"
-                      className="w-5 h-5 rounded-full border border-forest-900"
-                    />
-                  ) : isJudge ? (
-                    <Zap className="w-3.5 h-3.5 fill-emerald-600 text-emerald-600" />
-                  ) : (
-                    <UserIcon className="w-3.5 h-3.5 text-forest-800" />
+              {currentUser ? (
+                <div className="flex items-center gap-2">
+                  {isGoogleUser && (
+                    <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 bg-lime-50 border border-lime-300 rounded-lg text-xs font-semibold text-plum-950">
+                      {currentUser.photoURL ? (
+                        <img src={currentUser.photoURL} alt="" className="w-4 h-4 rounded-full" referrerPolicy="no-referrer" />
+                      ) : (
+                        <UserIcon className="w-3.5 h-3.5 text-plum-700" />
+                      )}
+                      <span className="truncate max-w-[120px]">{getUserDisplayName()}</span>
+                    </div>
                   )}
-                  <span className="font-black text-[11px] truncate max-w-[100px]">
-                    {isJudge
-                      ? (isHindi ? 'जज डेमो' : 'Judge Demo')
-                      : (currentUser?.displayName || (isHindi ? 'उपयोगकर्ता' : 'Demo User'))}
-                  </span>
-                  {isJudge && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse hidden sm:inline-block" />
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSignOut}
-                  title="Sign Out to Public Site"
-                  className="p-1 rounded-lg hover:bg-rose-50 text-slate-600 hover:text-rose-700 transition-colors"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            ) : (
-              /* In Landing View: 1-Click Judge Demo + Primary Get Started */
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleJudgeDirectLaunch}
-                  className="brutal-button-emerald py-2 px-3.5 text-xs inline-flex items-center gap-1.5 shadow-[2px_2px_0px_0px_#064E3B]"
-                  title="1-Click Direct Demo Launch for Evaluators"
-                >
-                  <Zap className="w-3.5 h-3.5 text-white fill-white" />
-                  <span className="hidden sm:inline">{isHindi ? 'जज डेमो' : 'Judge Demo'}</span>
-                </button>
-
-                {currentUser ? (
                   <button
                     type="button"
                     onClick={() => setViewMode('workspace')}
-                    className="brutal-button py-2 px-3.5 text-xs inline-flex items-center gap-1.5 shadow-[2px_2px_0px_0px_#020617]"
+                    className="btn-magenta py-2 px-4 text-xs inline-flex items-center gap-1.5"
                   >
                     <span>{isHindi ? 'वर्कस्पेस' : 'Console'}</span>
                     <ArrowRight className="w-3.5 h-3.5 text-white" />
                   </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsAuthModalOpen(true)}
-                    className="brutal-button py-2 px-3.5 text-xs inline-flex items-center gap-1.5 shadow-[2px_2px_0px_0px_#020617]"
-                  >
-                    <Sparkles className="w-3.5 h-3.5 text-white" />
-                    <span>{isHindi ? 'साइन इन' : 'Get Started'}</span>
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* ─── DEDICATED STATIC WORKSPACE NAVIGATION BAR (Zero-Scrollbar, Static Above) ─── */}
-        {viewMode === 'workspace' && (
-          <div className="border-t border-slate-200 bg-slate-50/95 py-2 px-4 sm:px-6">
-            <div className="max-w-6xl mx-auto flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setActiveTab('claim-lab')}
-                className={tabBtnClass('claim-lab')}
-              >
-                <Shield className="w-3.5 h-3.5 flex-shrink-0" />
-                <span>{t.tabs.claimLab}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('belief-engine')}
-                className={tabBtnClass('belief-engine')}
-              >
-                <Lock className="w-3.5 h-3.5 flex-shrink-0" />
-                <span>{t.tabs.beliefEngine}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('family-bridge')}
-                className={tabBtnClass('family-bridge')}
-              >
-                <Users className="w-3.5 h-3.5 flex-shrink-0" />
-                <span>{t.tabs.familyBridge}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('stories')}
-                className={tabBtnClass('stories')}
-              >
-                <BookOpen className="w-3.5 h-3.5 flex-shrink-0" />
-                <span>{t.tabs.stories}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveTab('monitor')}
-                className={tabBtnClass('monitor')}
-              >
-                <Activity className="w-3.5 h-3.5 flex-shrink-0" />
-                <span>{t.tabs.monitor}</span>
-              </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsAuthModalOpen(true)}
+                  className="btn-magenta py-2 px-4 text-xs inline-flex items-center gap-1.5"
+                >
+                  <span>{isHindi ? 'साइन इन' : 'Get Started'}</span>
+                </button>
+              )}
             </div>
           </div>
-        )}
+        </div>
       </header>
 
-      {/* Main Content Area */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8 space-y-6">
-        {/* Architecture Inspector Overlay (When active inside workspace) */}
-        {viewMode === 'workspace' && showArchVisualizer && (
-          <div className="transition-all duration-300 animate-fade-in">
-            <PrivacyBoundaryVisualizer lang={lang} />
-          </div>
-        )}
-
-        {/* View Mode Switching: Landing vs Workspace */}
-        {viewMode === 'landing' ? (
-          <div className="animate-fade-in">
-            <LandingPage
-              lang={lang}
-              onGetStarted={() => setIsAuthModalOpen(true)}
-              onJudgeDirectLaunch={handleJudgeDirectLaunch}
-              onLaunchFeature={handleLaunchFeature}
-              isLoggedIn={!!currentUser}
-            />
-          </div>
-        ) : (
-          <div key={activeTab} className="animate-fade-in">
-            {activeTab === 'claim-lab' && (
-              <ClaimLab
-                onSelectClaimForBelief={handleSelectClaimForBelief}
-                lang={lang}
-              />
-            )}
-
-            {activeTab === 'belief-engine' && (
-              <BeliefEngine
-                initialClaimText={selectedClaimForBelief?.claimText}
-                initialEvidenceExcerpt={selectedClaimForBelief?.evidenceExcerpt}
-                lang={lang}
-              />
-            )}
-
-            {activeTab === 'family-bridge' && (
-              <FamilyBridge lang={lang} />
-            )}
-
-            {activeTab === 'stories' && (
-              <EvidenceStories lang={lang} />
-            )}
-
-            {activeTab === 'monitor' && (
-              <HybridMonitor lang={lang} />
-            )}
-          </div>
-        )}
+      <main className="flex-1 w-full">
+        <div className="animate-fade-in">
+          <LandingPage
+            lang={lang}
+            onGetStarted={() => setIsAuthModalOpen(true)}
+            onJudgeDirectLaunch={handleJudgeDirectLaunch}
+            onLaunchFeature={handleLaunchFeature}
+            isLoggedIn={!!currentUser}
+          />
+        </div>
       </main>
 
-      {/* Auth Modal / Dialog (Google Auth, Judge Demo, Guest Demo) */}
       <AuthModal
         isOpen={isAuthModalOpen}
         onClose={() => setIsAuthModalOpen(false)}
@@ -397,13 +556,12 @@ export function App() {
         lang={lang}
       />
 
-      {/* Footer */}
-      <footer className="border-t-2 border-forest-900 bg-white py-6 mt-12 text-center text-xs text-forest-800 font-bold space-y-1">
+      <footer className="border-t border-plum-100 bg-white py-6 text-center text-xs text-plum-600 font-medium space-y-1">
         <p className="flex items-center justify-center gap-1">
-          Built for <strong className="text-forest-950">#BuildHybridAI 2026</strong> with Google Firebase AI Logic & Chrome Gemini Nano.
+          Built for <strong className="text-plum-950 font-bold">#BuildHybridAI 2026</strong> with Google Firebase AI Logic & Chrome Gemini Nano.
         </p>
-        <p className="flex items-center justify-center gap-1 text-[11px] text-forest-600">
-          Powered by Antigravity <Heart className="w-3.5 h-3.5 text-red-600 inline" /> Apache-2.0 Open Source.
+        <p className="flex items-center justify-center gap-1 text-[11px] text-plum-500">
+          Powered by Antigravity <Heart className="w-3.5 h-3.5 text-magenta-600 inline fill-magenta-600" /> Apache-2.0 Open Source.
         </p>
       </footer>
     </div>
