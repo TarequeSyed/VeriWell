@@ -1,5 +1,7 @@
 import {
   getAuth,
+  setPersistence,
+  browserLocalPersistence,
   signInAnonymously,
   signInWithPopup,
   signInWithCredential,
@@ -25,10 +27,54 @@ export interface AuthUser {
 
 // Firebase Auth singleton
 export const auth = getAuth(app);
+try {
+  setPersistence(auth, browserLocalPersistence).catch(() => {});
+} catch {}
+
 const googleProvider = new GoogleAuthProvider();
 googleProvider.addScope('profile');
 googleProvider.addScope('email');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+const AUTH_USER_STORAGE_KEY = 'veriwell_auth_user';
+
+export function getPersistedAuthUser(): AuthUser | null {
+  try {
+    const raw = localStorage.getItem(AUTH_USER_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.uid && !parsed.isAnonymous) {
+        return parsed;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+export function persistAuthUser(user: AuthUser | User | null) {
+  try {
+    if (user && !user.isAnonymous) {
+      const profile: AuthUser = {
+        uid: user.uid,
+        displayName: user.displayName || null,
+        email: user.email || null,
+        photoURL: user.photoURL || null,
+        isAnonymous: false,
+        emailVerified: user.emailVerified ?? false,
+      };
+      localStorage.setItem(AUTH_USER_STORAGE_KEY, JSON.stringify(profile));
+    } else {
+      localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+    }
+  } catch {}
+}
+
+export function clearPersistedAuthUser() {
+  try {
+    localStorage.removeItem(AUTH_USER_STORAGE_KEY);
+    localStorage.removeItem('veriwell_view_mode');
+  } catch {}
+}
 
 // In-memory & local-storage resilient demo session state
 let localDemoUser: AuthUser | null = null;
@@ -68,8 +114,29 @@ export function setLocalDemoSession(user: AuthUser | null) {
 /**
  * Ensure anonymous auth for baseline background sessions.
  * Gracefully activates a resilient local session if Firebase anonymous provider is not yet provisioned.
+ * CRITICAL: Never overwrites an existing authenticated Google or Judge session!
  */
 export async function ensureAnonymousAuth(): Promise<AuthUser> {
+  if (auth.currentUser && !auth.currentUser.isAnonymous) return auth.currentUser;
+
+  const persisted = getPersistedAuthUser();
+  if (persisted && !persisted.isAnonymous) {
+    return persisted;
+  }
+
+  // Wait for Firebase to finish reading persistent credentials from IndexedDB/localStorage
+  if (typeof auth.authStateReady === 'function') {
+    try {
+      await auth.authStateReady();
+      if (auth.currentUser) {
+        if (!auth.currentUser.isAnonymous) {
+          persistAuthUser(auth.currentUser);
+        }
+        return auth.currentUser;
+      }
+    } catch {}
+  }
+
   if (auth.currentUser) return auth.currentUser;
   if (localDemoUser) return localDemoUser;
 
@@ -116,6 +183,7 @@ export async function signInWithGoogle(): Promise<User> {
         await updateProfile(result.user, { displayName: derivedName });
       } catch {}
     }
+    persistAuthUser(result.user);
     setLocalDemoSession(null);
     notifySubscribers(result.user);
     return result.user;
@@ -154,6 +222,7 @@ export async function signInAsJudge(email: string, password: string): Promise<Us
     throw new Error('Unauthorized judge account.');
   }
 
+  persistAuthUser(cred.user);
   setLocalDemoSession(null);
   notifySubscribers(cred.user);
   return cred.user;
@@ -202,6 +271,7 @@ export async function signInAsGuestDemo(): Promise<AuthUser> {
  * Sign out current user
  */
 export async function signOutUser(): Promise<void> {
+  clearPersistedAuthUser();
   setLocalDemoSession(null);
   try {
     if (isCapacitorNative()) {
@@ -218,15 +288,40 @@ export async function signOutUser(): Promise<void> {
 export function subscribeToAuth(callback: (user: AuthUser | null) => void): () => void {
   authSubscribers.add(callback);
 
-  // Send current active state immediately
-  callback(auth.currentUser || localDemoUser);
+  // Send current active state immediately (check memory, persisted profile, or demo user)
+  const initialUser = auth.currentUser || getPersistedAuthUser() || localDemoUser;
+  callback(initialUser);
+
+  if (typeof auth.authStateReady === 'function') {
+    auth.authStateReady().then(() => {
+      if (auth.currentUser) {
+        if (!auth.currentUser.isAnonymous) {
+          persistAuthUser(auth.currentUser);
+        }
+        notifySubscribers(auth.currentUser);
+      } else {
+        const persisted = getPersistedAuthUser();
+        if (persisted && !persisted.isAnonymous) {
+          notifySubscribers(persisted);
+        }
+      }
+    });
+  }
 
   const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
     if (firebaseUser) {
+      if (!firebaseUser.isAnonymous) {
+        persistAuthUser(firebaseUser);
+      }
       setLocalDemoSession(null);
       notifySubscribers(firebaseUser);
     } else {
-      notifySubscribers(localDemoUser);
+      const persisted = getPersistedAuthUser();
+      if (persisted && !persisted.isAnonymous) {
+        notifySubscribers(persisted);
+      } else {
+        notifySubscribers(localDemoUser);
+      }
     }
   });
 

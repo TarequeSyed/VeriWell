@@ -50,7 +50,18 @@ export function App() {
 }
 
 function AppInner() {
-  const [viewMode, setViewMode] = useState<ViewMode>('landing');
+  const [viewMode, setViewMode] = useState<ViewMode>(() => {
+    try {
+      const savedUser = localStorage.getItem('veriwell_auth_user');
+      if (savedUser) {
+        const u = JSON.parse(savedUser);
+        if (u && !u.isAnonymous) return 'workspace';
+      }
+      const savedMode = localStorage.getItem('veriwell_view_mode');
+      if (savedMode === 'workspace') return 'workspace';
+    } catch {}
+    return 'landing';
+  });
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('claim-lab');
   const [lang, setLang] = useState<Language>('en');
   const [showArchVisualizer, setShowArchVisualizer] = useState(false);
@@ -78,9 +89,15 @@ function AppInner() {
     const unregister = registerNavigate((tab) => {
       if (tab === 'home') {
         setViewMode('landing');
+        try {
+          localStorage.setItem('veriwell_view_mode', 'landing');
+        } catch {}
         return;
       }
       setViewMode('workspace');
+      try {
+        localStorage.setItem('veriwell_view_mode', 'workspace');
+      } catch {}
       setActiveTab(tab as WorkspaceTab);
       setIsMobileSidebarOpen(false);
     });
@@ -90,6 +107,12 @@ function AppInner() {
   useEffect(() => {
     const unsubscribe = subscribeToAuth((user) => {
       setCurrentUser(user);
+      if (user && !user.isAnonymous) {
+        setViewMode('workspace');
+        try {
+          localStorage.setItem('veriwell_view_mode', 'workspace');
+        } catch {}
+      }
     });
     return () => unsubscribe();
   }, []);
@@ -152,6 +175,10 @@ function AppInner() {
   const handleSignOut = async () => {
     await signOutUser();
     setViewMode('landing');
+    try {
+      localStorage.removeItem('veriwell_view_mode');
+      localStorage.removeItem('veriwell_auth_user');
+    } catch {}
     setIsMobileSidebarOpen(false);
   };
 
