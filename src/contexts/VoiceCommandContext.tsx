@@ -20,6 +20,11 @@ export type VoiceAction =
   | 'open_family_bridge'
   | 'open_monitor'
   | 'navigate_home'
+  | 'clear_link'
+  | 'clear_video'
+  | 'clear_image'
+  | 'clear_text'
+  | 'clear_all'
   | 'unknown';
 
 export interface VoiceCommand {
@@ -136,6 +141,11 @@ export function VoiceCommandProvider({ children }: { children: ReactNode }) {
       case 'verify_video':
       case 'verify_text':
       case 'verify_image':
+      case 'clear_link':
+      case 'clear_video':
+      case 'clear_image':
+      case 'clear_text':
+      case 'clear_all':
         navigateRef.current?.('claim-lab');
         break;
       case 'open_belief_engine':

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { ShieldCheck, AlertTriangle, ArrowRight, CheckCircle2, XCircle, HelpCircle, Sparkles, Lock, RefreshCw, Image as ImageIcon, Type, Upload, Volume2, VolumeX, Video, Youtube, Clock, WifiOff, Cloud, Trash2 } from 'lucide-react';
+import { ShieldCheck, AlertTriangle, ArrowRight, CheckCircle2, XCircle, HelpCircle, Sparkles, Lock, RefreshCw, Image as ImageIcon, Type, Upload, Volume2, VolumeX, Video, Youtube, Clock, WifiOff, Cloud, Trash2, X } from 'lucide-react';
 import { verifyPublicClaimsCloud, verifyPublicImageCloud, verifyPublicVideoCloud, verifyPublicYouTubeCloud, translateAnalysisResult, setOfflineSimulation } from '../services/ai/router';
 import { compressVideoForAI } from '../services/video/compressor';
 import { parseYouTubeUrl, getYouTubeDurationSeconds, formatDuration, MAX_YOUTUBE_DURATION_SEC, ParsedYouTubeUrl } from '../services/video/youtube';
@@ -9,6 +9,25 @@ import { speakTextLocally, stopSpeakingLocally } from '../services/speech';
 import { useVoiceCommand } from '../contexts/VoiceCommandContext';
 import { useCloudQueue } from '../contexts/CloudQueueContext';
 import { extractSharedYouTubeUrl } from '../lib/capacitorBridge';
+import {
+  saveInputMode,
+  loadInputMode,
+  saveInputText,
+  loadInputText,
+  saveYouTubeUrl,
+  loadYouTubeUrl,
+  saveAnalysis,
+  loadAnalysis,
+  saveImageState,
+  loadImageState,
+  saveVideoState,
+  loadVideoState,
+  clearPersistedLink,
+  clearPersistedVideo,
+  clearPersistedImage,
+  clearPersistedText,
+  clearAllPersistedState,
+} from '../services/storage/claimLabPersistence';
 import { ClaimResult } from '../types';
 import { translations, Language } from '../i18n/translations';
 
@@ -28,12 +47,15 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
   const t = translations[lang].claimLab;
   const sampleForwards = translations[lang].sampleForwards;
 
-  const [inputMode, setInputMode] = useState<'text' | 'image' | 'video' | 'youtube'>('text');
-  const [inputText, setInputText] = useState(sampleForwards[0].text);
+  const [inputMode, setInputMode] = useState<'text' | 'image' | 'video' | 'youtube'>(() => loadInputMode() || 'text');
+  const [inputText, setInputText] = useState<string>(() => loadInputText() ?? sampleForwards[0].text);
   
-  // Synchronize sample when language switches
+  // Synchronize sample when language switches ONLY if user hasn't typed/saved custom text
   useEffect(() => {
-    setInputText(sampleForwards[0].text);
+    const saved = loadInputText();
+    if (!saved) {
+      setInputText(sampleForwards[0].text);
+    }
   }, [lang]);
 
   // Image, Video & YouTube upload state
@@ -44,8 +66,11 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
   const [compressionProgress, setCompressionProgress] = useState<{ percent: number; stage: 'loading' | 'compressing' } | null>(null);
   const [compressionStats, setCompressionStats] = useState<{ originalMb: string; compressedMb: string } | null>(null);
 
-  const [youtubeUrlInput, setYoutubeUrlInput] = useState('');
-  const [parsedYouTube, setParsedYouTube] = useState<ParsedYouTubeUrl | null>(null);
+  const [youtubeUrlInput, setYoutubeUrlInput] = useState<string>(() => loadYouTubeUrl() ?? '');
+  const [parsedYouTube, setParsedYouTube] = useState<ParsedYouTubeUrl | null>(() => {
+    const savedYt = loadYouTubeUrl();
+    return savedYt ? parseYouTubeUrl(savedYt) : null;
+  });
   const [youtubeDurationSec, setYoutubeDurationSec] = useState<number | null>(null);
   const [isCheckingDuration, setIsCheckingDuration] = useState(false);
 
@@ -55,9 +80,31 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
   const [analysis, setAnalysis] = useState<{
     claims: Array<{ id: string; text: string; excerpt: string; safetyFlag: boolean; result: ClaimResult }>;
     overallSummary: string;
-  } | null>(null);
+  } | null>(() => loadAnalysis());
   const analysisLangRef = useRef<Language>(lang);
   const [error, setError] = useState<string | null>(null);
+
+  // Restore persistent media blobs (images and videos) and verify duration on mount
+  useEffect(() => {
+    loadImageState().then((img) => {
+      if (img) setSelectedImage(img);
+    });
+    loadVideoState().then((vid) => {
+      if (vid) setSelectedVideo(vid);
+    });
+    const savedYt = loadYouTubeUrl();
+    if (savedYt) {
+      const parsed = parseYouTubeUrl(savedYt);
+      if (parsed) {
+        getYouTubeDurationSeconds(parsed.videoId).then((d) => setYoutubeDurationSec(d));
+      }
+    }
+  }, []);
+
+  // Synchronize analysis state to persistent storage
+  useEffect(() => {
+    saveAnalysis(analysis);
+  }, [analysis]);
 
   // Translate existing results when user toggles the navbar language
   useEffect(() => {
@@ -253,7 +300,7 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
         setAnalysis(result);
         if (result?.claims) {
           result.claims.forEach((c) => {
-            persistVerificationEvent(c.result.verdict, 'ONLY_IN_CLOUD', currentUid()).catch(() => {});
+            persistVerificationEvent(c.result.verdict, isOffline ? 'ONLY_ON_DEVICE' : 'ONLY_IN_CLOUD', currentUid()).catch(() => {});
           });
         }
         return result;
@@ -360,34 +407,7 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
       : 'Text claim tab is open. Please type or paste the health claim to verify.';
   }, [lang, runAnalysis, formatAnalysisForSpeech]);
 
-  useEffect(() => {
-    const unregister = registerHandler(
-      ['verify_youtube', 'verify_text', 'verify_image', 'verify_video'],
-      async (cmd) => {
-        switch (cmd.action) {
-          case 'verify_youtube':
-            return voiceVerifyYouTube(cmd.payload, cmd.source);
-          case 'verify_text':
-            return voiceVerifyText(cmd.payload, cmd.source);
-          case 'verify_image':
-            setInputMode('image');
-            setHasConsented(true);
-            return lang === 'hi'
-              ? 'इमेज टैब खुल गया है। कृपया स्क्रीनशॉट अपलोड करें।'
-              : 'Image tab opened. Please upload a screenshot and click Verify.';
-          case 'verify_video':
-            setInputMode('video');
-            setHasConsented(true);
-            return lang === 'hi'
-              ? 'वीडियो टैब खुल गया है। कृपया अपनी वीडियो फ़ाइल अपलोड करें।'
-              : 'Video tab opened. Please upload your video file.';
-          default:
-            return null;
-        }
-      }
-    );
-    return () => unregister();
-  }, [registerHandler, voiceVerifyYouTube, voiceVerifyText, lang]);
+
   // ──────────────────────────────────────────────────────────────────────────
 
   const handleToggleSpeech = () => {
@@ -428,6 +448,70 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
     }
   };
 
+  const handleModeChange = (mode: 'text' | 'image' | 'video' | 'youtube') => {
+    setInputMode(mode);
+    saveInputMode(mode);
+  };
+
+  const handleTextChange = (val: string) => {
+    setInputText(val);
+    saveInputText(val);
+  };
+
+  const handleClearText = useCallback(() => {
+    setInputText('');
+    clearPersistedText();
+    if (inputMode === 'text') {
+      setAnalysis(null);
+      saveAnalysis(null);
+    }
+  }, [inputMode]);
+
+  const handleClearImage = useCallback(async () => {
+    setSelectedImage(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    await clearPersistedImage();
+    if (inputMode === 'image') {
+      setAnalysis(null);
+      saveAnalysis(null);
+    }
+  }, [inputMode]);
+
+  const handleClearVideo = useCallback(async () => {
+    setSelectedVideo(null);
+    setCompressionStats(null);
+    if (videoInputRef.current) videoInputRef.current.value = '';
+    await clearPersistedVideo();
+    if (inputMode === 'video') {
+      setAnalysis(null);
+      saveAnalysis(null);
+    }
+  }, [inputMode]);
+
+  const handleClearLink = useCallback(() => {
+    setYoutubeUrlInput('');
+    setParsedYouTube(null);
+    setYoutubeDurationSec(null);
+    clearPersistedLink();
+    if (inputMode === 'youtube') {
+      setAnalysis(null);
+      saveAnalysis(null);
+    }
+  }, [inputMode]);
+
+  const handleClearAll = useCallback(async () => {
+    setInputText('');
+    setSelectedImage(null);
+    setSelectedVideo(null);
+    setYoutubeUrlInput('');
+    setParsedYouTube(null);
+    setYoutubeDurationSec(null);
+    setAnalysis(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    if (videoInputRef.current) videoInputRef.current.value = '';
+    await clearAllPersistedState();
+  }, []);
+
   const handleImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -447,6 +531,8 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
         previewUrl: URL.createObjectURL(file),
       });
       setAnalysis(null);
+      saveAnalysis(null);
+      void saveImageState({ base64: base64Data, mimeType: file.type });
     };
     reader.readAsDataURL(file);
   };
@@ -473,26 +559,34 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
       return;
     }
 
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
     setError(null);
     setAnalysis(null);
+    saveAnalysis(null);
     setCompressionStats(null);
     setSelectedVideo({
       file,
       previewUrl: URL.createObjectURL(file),
-      sizeMb: (file.size / (1024 * 1024)).toFixed(2),
+      sizeMb,
     });
+    void saveVideoState(file, sizeMb);
   };
 
   const handleYouTubeInputChange = async (value: string) => {
     setYoutubeUrlInput(value);
+    saveYouTubeUrl(value);
     setAnalysis(null);
+    saveAnalysis(null);
     setError(null);
     setYoutubeDurationSec(null);
 
     const parsed = parseYouTubeUrl(value);
     setParsedYouTube(parsed);
 
-    if (!parsed) return;
+    if (!parsed) {
+      clearPersistedLink();
+      return;
+    }
 
     setIsCheckingDuration(true);
     const dur = await getYouTubeDurationSeconds(parsed.videoId);
@@ -507,6 +601,82 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
       );
     }
   };
+
+  useEffect(() => {
+    const unregister = registerHandler(
+      [
+        'verify_youtube',
+        'verify_text',
+        'verify_image',
+        'verify_video',
+        'clear_link',
+        'clear_video',
+        'clear_image',
+        'clear_text',
+        'clear_all',
+      ],
+      async (cmd) => {
+        switch (cmd.action) {
+          case 'verify_youtube':
+            return voiceVerifyYouTube(cmd.payload, cmd.source);
+          case 'verify_text':
+            return voiceVerifyText(cmd.payload, cmd.source);
+          case 'verify_image':
+            setInputMode('image');
+            saveInputMode('image');
+            setHasConsented(true);
+            return lang === 'hi'
+              ? 'इमेज टैब खुल गया है। कृपया स्क्रीनशॉट अपलोड करें।'
+              : 'Image tab opened. Please upload a screenshot and click Verify.';
+          case 'verify_video':
+            setInputMode('video');
+            saveInputMode('video');
+            setHasConsented(true);
+            return lang === 'hi'
+              ? 'वीडियो टैब खुल गया है। कृपया अपनी वीडियो फ़ाइल अपलोड करें।'
+              : 'Video tab opened. Please upload your video file.';
+          case 'clear_video':
+            await handleClearVideo();
+            return lang === 'hi'
+              ? 'वीडियो यहाँ से हटा दिया गया है।'
+              : 'The video has been removed from here.';
+          case 'clear_image':
+            await handleClearImage();
+            return lang === 'hi'
+              ? 'स्क्रीनशॉट हटा दिया गया है।'
+              : 'The screenshot has been removed.';
+          case 'clear_link':
+            handleClearLink();
+            return lang === 'hi'
+              ? 'यूट्यूब लिंक हटा दिया गया है।'
+              : 'The YouTube link has been cleared.';
+          case 'clear_text':
+            handleClearText();
+            return lang === 'hi'
+              ? 'टेक्स्ट साफ़ कर दिया गया है।'
+              : 'The text has been cleared.';
+          case 'clear_all':
+            await handleClearAll();
+            return lang === 'hi'
+              ? 'सभी इनपुट और डेटा साफ़ कर दिए गए हैं।'
+              : 'All inputs and saved items have been cleared.';
+          default:
+            return null;
+        }
+      }
+    );
+    return () => unregister();
+  }, [
+    registerHandler,
+    voiceVerifyYouTube,
+    voiceVerifyText,
+    handleClearVideo,
+    handleClearImage,
+    handleClearLink,
+    handleClearText,
+    handleClearAll,
+    lang,
+  ]);
 
   // Auto-populate YouTube / Shorts or Text tab when launched from Android Share Sheet
   useEffect(() => {
@@ -582,8 +752,9 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
                 key={idx}
                 type="button"
                 onClick={() => {
-                  setInputText(s.text);
+                  handleTextChange(s.text);
                   setAnalysis(null);
+                  saveAnalysis(null);
                 }}
                 className="text-xs font-medium px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-emerald-700 hover:bg-slate-50 transition-colors shadow-subtle"
               >
@@ -633,7 +804,7 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
           <div className="flex flex-wrap items-center gap-1 bg-plum-50 p-1 rounded-xl border border-plum-200/80 text-xs font-medium">
             <button
               type="button"
-              onClick={() => setInputMode('text')}
+              onClick={() => handleModeChange('text')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all ${
                 inputMode === 'text' ? 'bg-plum-950 text-white shadow-sm font-semibold' : 'text-plum-700 hover:text-plum-950'
               }`}
@@ -647,7 +818,7 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setInputMode('image')}
+              onClick={() => handleModeChange('image')}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all ${
                 inputMode === 'image' ? 'bg-plum-950 text-white shadow-sm font-semibold' : 'text-plum-700 hover:text-plum-950'
               }`}
@@ -661,7 +832,7 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setInputMode('video')}
+              onClick={() => handleModeChange('video')}
               style={inputMode === 'video' ? { backgroundColor: '#C026D3', color: '#FFFFFF' } : undefined}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all ${
                 inputMode === 'video' ? 'shadow-sm font-semibold' : 'text-slate-700 hover:text-slate-950'
@@ -676,7 +847,7 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setInputMode('youtube')}
+              onClick={() => handleModeChange('youtube')}
               style={inputMode === 'youtube' ? { backgroundColor: '#DC2626', color: '#FFFFFF' } : undefined}
               className={`flex items-center gap-1.5 px-3 py-1 rounded-lg transition-all ${
                 inputMode === 'youtube' ? 'shadow-sm font-semibold' : 'text-slate-700 hover:text-slate-950'
@@ -693,13 +864,31 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
         </div>
 
         {inputMode === 'text' ? (
-          <textarea
-            rows={5}
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder={t.textPlaceholder}
-            className="w-full rounded-xl border border-plum-200 p-4 text-plum-950 focus:outline-none focus:ring-2 focus:ring-magenta-400/40 text-sm leading-relaxed font-normal bg-white shadow-subtle"
-          />
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-slate-500 font-medium">
+                {lang === 'hi' ? 'फॉरवर्ड किया गया स्वास्थ्य संदेश:' : 'Forwarded health message:'}
+              </span>
+              {inputText.trim() && (
+                <button
+                  type="button"
+                  onClick={handleClearText}
+                  className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-rose-600 transition-colors font-medium px-2 py-0.5 rounded-md hover:bg-rose-50"
+                  title={lang === 'hi' ? 'टेक्स्ट साफ़ करें' : 'Clear text'}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>{lang === 'hi' ? 'साफ़ करें' : 'Clear'}</span>
+                </button>
+              )}
+            </div>
+            <textarea
+              rows={5}
+              value={inputText}
+              onChange={(e) => handleTextChange(e.target.value)}
+              placeholder={t.textPlaceholder}
+              className="w-full rounded-xl border border-plum-200 p-4 text-plum-950 focus:outline-none focus:ring-2 focus:ring-magenta-400/40 text-sm leading-relaxed font-normal bg-white shadow-subtle"
+            />
+          </div>
         ) : inputMode === 'image' ? (
           <div className="space-y-3">
             <input
@@ -711,19 +900,36 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
             />
             
             {selectedImage ? (
-              <div className="relative rounded-xl border border-plum-200 p-3 bg-plum-50/40 flex flex-col items-center gap-3">
+              <div className="relative rounded-xl border border-plum-200 p-4 bg-plum-50/40 flex flex-col items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleClearImage}
+                  className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-white/95 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200/90 shadow-sm transition-all z-10"
+                  title={lang === 'hi' ? 'स्क्रीनशॉट हटाएँ' : 'Remove screenshot'}
+                >
+                  <X className="w-4 h-4" />
+                </button>
                 <img
                   src={selectedImage.previewUrl}
                   alt="Uploaded forwarded claim screenshot"
                   className="max-h-64 rounded-lg object-contain border border-plum-200 shadow-sm"
                 />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-xs text-magenta-600 font-semibold underline hover:text-magenta-700"
-                >
-                  {t.changeScreenshot}
-                </button>
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="text-xs text-magenta-600 font-semibold underline hover:text-magenta-700"
+                  >
+                    {t.changeScreenshot}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearImage}
+                    className="text-xs text-rose-600 font-semibold underline hover:text-rose-700"
+                  >
+                    {lang === 'hi' ? 'हटाएँ' : 'Remove'}
+                  </button>
+                </div>
               </div>
             ) : (
               <div
@@ -752,6 +958,14 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
 
             {selectedVideo ? (
               <div className="relative rounded-xl border border-plum-200 p-4 bg-plum-50/40 flex flex-col items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleClearVideo}
+                  className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-white/95 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200/90 shadow-sm transition-all z-10"
+                  title={lang === 'hi' ? 'वीडियो हटाएँ' : 'Remove video'}
+                >
+                  <X className="w-4 h-4" />
+                </button>
                 <video
                   src={selectedVideo.previewUrl}
                   controls
@@ -774,6 +988,13 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
                     className="text-xs text-magenta-600 font-semibold underline hover:text-magenta-700 ml-1"
                   >
                     {lang === 'hi' ? 'वीडियो बदलें' : 'Change Video'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleClearVideo}
+                    className="text-xs text-rose-600 font-semibold underline hover:text-rose-700 ml-2"
+                  >
+                    {lang === 'hi' ? 'हटाएँ' : 'Remove'}
                   </button>
                 </div>
               </div>
@@ -818,18 +1039,42 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
         ) : (
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-700 block">
-                {lang === 'hi'
-                  ? 'YouTube या YouTube Shorts लिंक पेस्ट करें (अधिकतम 1 मिनट):'
-                  : 'Paste a public YouTube or Shorts link (1 minute max):'}
-              </label>
-              <input
-                type="url"
-                value={youtubeUrlInput}
-                onChange={(e) => handleYouTubeInputChange(e.target.value)}
-                placeholder="https://youtube.com/shorts/... or https://youtu.be/..."
-                className="w-full rounded-xl border border-slate-300 px-4 py-3 text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/30 text-sm bg-white shadow-subtle"
-              />
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-slate-700 block">
+                  {lang === 'hi'
+                    ? 'YouTube या YouTube Shorts लिंक पेस्ट करें (अधिकतम 1 मिनट):'
+                    : 'Paste a public YouTube or Shorts link (1 minute max):'}
+                </label>
+                {youtubeUrlInput && (
+                  <button
+                    type="button"
+                    onClick={handleClearLink}
+                    className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-rose-600 transition-colors font-medium px-2 py-0.5 rounded-md hover:bg-rose-50"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>{lang === 'hi' ? 'लिंक हटाएँ' : 'Clear Link'}</span>
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <input
+                  type="url"
+                  value={youtubeUrlInput}
+                  onChange={(e) => handleYouTubeInputChange(e.target.value)}
+                  placeholder="https://youtube.com/shorts/... or https://youtu.be/..."
+                  className="w-full rounded-xl border border-slate-300 pl-4 pr-10 py-3 text-slate-800 focus:outline-none focus:ring-2 focus:ring-rose-500/30 text-sm bg-white shadow-subtle"
+                />
+                {youtubeUrlInput && (
+                  <button
+                    type="button"
+                    onClick={handleClearLink}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                    title={lang === 'hi' ? 'लिंक हटाएँ' : 'Clear link'}
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
 
             {youtubeUrlInput.trim() && !parsedYouTube && (
@@ -841,7 +1086,15 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
             )}
 
             {parsedYouTube && (
-              <div className="rounded-xl border border-slate-200 p-4 bg-slate-50/70 space-y-3">
+              <div className="rounded-xl border border-slate-200 p-4 bg-slate-50/70 space-y-3 relative">
+                <button
+                  type="button"
+                  onClick={handleClearLink}
+                  className="absolute top-2.5 right-2.5 p-1.5 rounded-full bg-white/95 hover:bg-rose-50 text-slate-500 hover:text-rose-600 border border-slate-200/90 shadow-sm transition-all z-10"
+                  title={lang === 'hi' ? 'लिंक हटाएँ' : 'Remove link'}
+                >
+                  <X className="w-4 h-4" />
+                </button>
                 <div className="aspect-video w-full max-w-md mx-auto rounded-lg overflow-hidden border border-slate-200 bg-black">
                   <iframe
                     src={`https://www.youtube.com/embed/${parsedYouTube.videoId}`}
@@ -871,6 +1124,13 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
                       {lang === 'hi' ? 'अधिकतम 1 मिनट (00:00–01:00) विश्लेषित होगा' : 'Capped to first 1:00 (00:00–01:00)'}
                     </span>
                   )}
+                  <button
+                    type="button"
+                    onClick={handleClearLink}
+                    className="text-xs text-rose-600 font-semibold underline hover:text-rose-700 ml-2"
+                  >
+                    {lang === 'hi' ? 'हटाएँ' : 'Remove'}
+                  </button>
                 </div>
               </div>
             )}

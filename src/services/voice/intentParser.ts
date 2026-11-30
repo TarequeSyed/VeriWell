@@ -50,6 +50,11 @@ Available actions:
   open_family_bridge  → user wants to open Family Bridge / generate a WhatsApp reply
   open_monitor        → user wants to open the Hybrid AI Monitor
   navigate_home       → user wants to go back to the home/landing page
+  clear_link          → user wants to remove/clear the YouTube/video link ("clear link", "remove link", "delete link", "लिंक हटा दो")
+  clear_video         → user wants to remove/delete the uploaded video ("can you remove the video from here", "remove video", "clear video", "delete video", "वीडियो हटा दो")
+  clear_image         → user wants to remove/delete the uploaded screenshot/image ("remove screenshot", "clear image", "delete photo", "फोटो हटा दो")
+  clear_text          → user wants to clear the entered text ("clear text", "remove text", "टेक्स्ट हटाओ")
+  clear_all           → user wants to clear/reset all inputs and persistence ("clear all", "reset input", "सब हटा दो", "साफ़ करो")
 
 CRITICAL ROUTING RULES:
 1. If the user says "YouTube", "YT", "Shorts", "video link", or "link" to verify → ALWAYS choose "verify_youtube" (NEVER "verify_text").
@@ -230,6 +235,13 @@ function keywordFallback(
     type: 'command',
     cmd: { action, source: hasClipboard ? 'clipboard' : 'spoken', lang },
   });
+
+  // Explicit clearing and removal commands (e.g. "can you remove the video from here", "clear link")
+  if (/remove.*video|delete.*video|clear.*video|video.*hata|हटा.*वीडियो|वीडियो.*हटा/.test(t)) return mapToCommand('clear_video');
+  if (/remove.*(image|screenshot|photo)|delete.*(image|screenshot|photo)|clear.*(image|screenshot|photo)|photo.*hata|फोटो.*हटा/.test(t)) return mapToCommand('clear_image');
+  if (/remove.*(link|url|youtube|yt)|delete.*(link|url|youtube|yt)|clear.*(link|url|youtube|yt)|लिंक.*हटा/.test(t)) return mapToCommand('clear_link');
+  if (/clear.*text|remove.*text|delete.*text|टेक्स्ट.*हटा/.test(t)) return mapToCommand('clear_text');
+  if (/clear.*(all|input|persistence|everything)|reset.*(input|all|claim)|sab.*hata|saaf.*karo|सब.*साफ़|सब.*हटा/.test(t)) return mapToCommand('clear_all');
 
   if (/youtube|shorts|\byt\b|video link/.test(t)) return mapToCommand('verify_youtube');
   if (/local video|mp4|upload.*video|video.*file/.test(t)) return mapToCommand('verify_video');
