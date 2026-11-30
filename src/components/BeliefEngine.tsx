@@ -149,7 +149,7 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
   };
 
   return (
-    <div className="space-y-8 max-w-4xl mx-auto">
+    <div className="space-y-8 w-full max-w-6xl mx-auto">
       {/* On-device privacy banner - Refined Bio-Clinical Palette */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-card">
         <div className="flex items-start gap-4">

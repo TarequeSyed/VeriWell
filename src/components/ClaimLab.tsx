@@ -728,7 +728,7 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
   };
 
   return (
-    <div className="space-y-8 max-w-4xl mx-auto">
+    <div className="space-y-8 w-full max-w-6xl mx-auto">
       {/* Intro banner */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-card">
         <div className="flex items-start gap-4">
@@ -969,7 +969,7 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
                 <video
                   src={selectedVideo.previewUrl}
                   controls
-                  className="max-h-64 w-full max-w-md rounded-lg border border-plum-200 bg-black shadow-sm"
+                  className="max-h-72 w-full max-w-xl rounded-lg border border-plum-200 bg-black shadow-sm"
                 />
                 <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
                   <span className="px-2.5 py-0.5 rounded-full bg-white border border-plum-200 text-plum-800 font-semibold">
@@ -1095,7 +1095,7 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({
                 >
                   <X className="w-4 h-4" />
                 </button>
-                <div className="aspect-video w-full max-w-md mx-auto rounded-lg overflow-hidden border border-slate-200 bg-black">
+                <div className="aspect-video w-full max-w-xl mx-auto rounded-lg overflow-hidden border border-slate-200 bg-black">
                   <iframe
                     src={`https://www.youtube.com/embed/${parsedYouTube.videoId}`}
                     title="YouTube video preview"

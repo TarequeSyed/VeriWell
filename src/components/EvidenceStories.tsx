@@ -73,7 +73,7 @@ export const EvidenceStories: React.FC<EvidenceStoriesProps> = ({ lang = 'en' })
   const cardScope = (lang === 'hi' && currentCard?.scope_hi) ? currentCard.scope_hi : currentCard?.scope;
 
   return (
-    <div className="space-y-8 max-w-3xl mx-auto">
+    <div className="space-y-8 w-full max-w-6xl mx-auto">
       {/* Intro */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-card">
         <div className="flex items-start gap-4">

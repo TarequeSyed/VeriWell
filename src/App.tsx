@@ -478,7 +478,7 @@ function AppInner() {
           </header>
 
           {/* Main Dashboard Workspace Panel */}
-          <main className="flex-1 p-4 sm:p-8 max-w-6xl w-full mx-auto space-y-6">
+          <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
             {showArchVisualizer && (
               <div className="transition-all duration-300 animate-fade-in">
                 <PrivacyBoundaryVisualizer lang={lang} />

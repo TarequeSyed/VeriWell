@@ -53,7 +53,7 @@ export const HybridMonitor: React.FC<HybridMonitorProps> = ({ lang = 'en' }) => 
   };
 
   return (
-    <div className="space-y-8 max-w-4xl mx-auto">
+    <div className="space-y-8 w-full max-w-6xl mx-auto">
       {/* Top Telemetry Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* On-Device Status */}
