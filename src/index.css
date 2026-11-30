@@ -3,100 +3,219 @@
 @tailwind utilities;
 
 @layer base {
+  ::selection {
+    background-color: #D9F99D;
+    color: #1D0A30;
+  }
+
   body {
-    @apply selection:bg-emerald-200 selection:text-forest-950 text-forest-950 font-sans antialiased;
-    background-color: #F8FAF9;
-    background-image: 
-      radial-gradient(at 12% 15%, rgba(16, 185, 129, 0.08) 0px, transparent 45%),
-      radial-gradient(at 88% 10%, rgba(14, 165, 233, 0.09) 0px, transparent 40%),
-      radial-gradient(at 50% 65%, rgba(245, 158, 11, 0.04) 0px, transparent 55%),
-      radial-gradient(at 82% 88%, rgba(16, 185, 129, 0.07) 0px, transparent 45%);
-    background-attachment: fixed;
+    @apply antialiased;
+    font-family: 'Lato', 'Poppins', system-ui, -apple-system, sans-serif;
+    color: #2A1142;
+    background-color: #FFFFFF;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
+  .font-mono {
+    font-family: 'Lato', 'Poppins', system-ui, -apple-system, sans-serif !important;
+  }
+
   h1, h2, h3, h4, h5, h6 {
-    @apply font-sans tracking-tight text-forest-950;
+    @apply font-sans tracking-tight;
+    color: #1D0A30;
   }
 }
 
-/* Neo-Brutalist Bio-Clinical Minimalism Utilities - Harmonized Synergy */
+/* Quantexa-Inspired Airy Plum + Lime Green + Magenta Design System */
 @layer utilities {
-  /* Cards */
+  /* Standalone elevation classes */
+  .shadow-subtle {
+    box-shadow: 0 2px 8px -2px rgba(42, 17, 66, 0.05), 0 1px 3px -1px rgba(42, 17, 66, 0.03);
+  }
+
+  .shadow-card {
+    box-shadow: 0 10px 30px -8px rgba(42, 17, 66, 0.08), 0 2px 8px -2px rgba(42, 17, 66, 0.04);
+  }
+
+  .shadow-floating {
+    box-shadow: 0 24px 60px -12px rgba(42, 17, 66, 0.12), 0 8px 24px -8px rgba(42, 17, 66, 0.05);
+  }
+
+  .shadow-card-hover {
+    box-shadow: 0 20px 40px -10px rgba(42, 17, 66, 0.12), 0 4px 12px -2px rgba(42, 17, 66, 0.05);
+  }
+
+  /* Cards: Crisp, floating white surfaces */
+  .clinical-card {
+    @apply bg-white rounded-2xl transition-all duration-300;
+    border: 1px solid rgba(229, 220, 240, 0.6);
+    box-shadow: 0 10px 30px -8px rgba(42, 17, 66, 0.08), 0 2px 8px -2px rgba(42, 17, 66, 0.04);
+  }
+
+  .clinical-card:hover {
+    box-shadow: 0 20px 40px -10px rgba(42, 17, 66, 0.12), 0 4px 12px -2px rgba(42, 17, 66, 0.05);
+    border-color: rgba(192, 38, 211, 0.25);
+  }
+
+  /* Backward-compatible alias for workspace components */
   .brutal-card {
-    @apply bg-white border-2 border-forest-900 rounded-2xl shadow-[4px_4px_0px_0px_#0F172A] transition-all;
+    @apply bg-white rounded-2xl transition-all;
+    border: 1px solid rgba(229, 220, 240, 0.6);
+    box-shadow: 0 10px 30px -8px rgba(42, 17, 66, 0.08), 0 2px 8px -2px rgba(42, 17, 66, 0.04);
   }
 
   .brutal-card-sm {
-    @apply bg-white border-2 border-forest-900 rounded-xl shadow-[2px_2px_0px_0px_#0F172A];
+    @apply bg-white rounded-xl;
+    border: 1px solid rgba(229, 220, 240, 0.7);
+    box-shadow: 0 2px 8px -2px rgba(42, 17, 66, 0.05);
   }
 
   .brutal-card-hover {
-    @apply hover:translate-x-[-2px] hover:translate-y-[-2px] hover:shadow-[5px_5px_0px_0px_#0F172A] transition-all;
+    @apply hover:-translate-y-0.5 transition-all duration-200;
   }
 
-  /* Buttons - High Contrast, Complete Color Synergy */
+  .brutal-card-hover:hover {
+    box-shadow: 0 20px 40px -10px rgba(42, 17, 66, 0.12), 0 4px 12px -2px rgba(42, 17, 66, 0.05);
+  }
+
+  /* High-Contrast Lime Green & Magenta Buttons */
+  .btn-lime {
+    @apply inline-flex items-center justify-center font-semibold rounded-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    color: #1D0A30;
+    background-color: #A3E635;
+    border: 1px solid rgba(132, 204, 22, 0.4);
+  }
+  .btn-lime:hover {
+    background-color: #BEF264;
+  }
+
+  .btn-mint {
+    @apply inline-flex items-center justify-center font-semibold rounded-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    color: #1D0A30;
+    background-color: #14E6A8;
+  }
+  .btn-mint:hover {
+    background-color: #2DF0B5;
+  }
+
+  .btn-magenta {
+    @apply inline-flex items-center justify-center font-semibold text-white rounded-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    background-color: #C026D3;
+  }
+  .btn-magenta:hover {
+    background-color: #A21CAF;
+  }
+
+  .btn-pine {
+    @apply inline-flex items-center justify-center font-semibold text-white rounded-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    background-color: #2A1142;
+  }
+  .btn-pine:hover {
+    background-color: #3D1D5C;
+  }
+
+  .btn-emerald {
+    @apply inline-flex items-center justify-center font-semibold rounded-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    color: #1D0A30;
+    background-color: #A3E635;
+    border: 1px solid rgba(132, 204, 22, 0.4);
+  }
+  .btn-emerald:hover {
+    background-color: #BEF264;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center font-semibold bg-white rounded-lg hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    color: #2A1142;
+    border: 1px solid #E5DCF0;
+    box-shadow: 0 2px 8px -2px rgba(42, 17, 66, 0.05);
+  }
+  .btn-secondary:hover {
+    background-color: #FAF8FC;
+    border-color: #F0ABFC;
+  }
+
+  /* Backward-compatible button aliases */
   .brutal-button {
-    @apply bg-forest-900 text-white font-bold border-2 border-forest-950 rounded-xl shadow-[3px_3px_0px_0px_#020617] hover:translate-x-[-1px] hover:translate-y-[-1px] hover:shadow-[4px_4px_0px_0px_#020617] hover:bg-forest-800 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center font-semibold text-white rounded-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+    background-color: #2A1142;
+  }
+  .brutal-button:hover {
+    background-color: #3D1D5C;
   }
 
   .brutal-button-secondary {
-    @apply bg-white text-forest-900 font-bold border-2 border-forest-900 rounded-xl shadow-[3px_3px_0px_0px_#0F172A] hover:translate-x-[-1px] hover:translate-y-[-1px] hover:shadow-[4px_4px_0px_0px_#0F172A] hover:bg-slate-50 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all;
+    @apply inline-flex items-center justify-center font-semibold bg-white rounded-lg hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200;
+    color: #2A1142;
+    border: 1px solid #E5DCF0;
+  }
+  .brutal-button-secondary:hover {
+    background-color: #FAF8FC;
   }
 
   .brutal-button-emerald {
-    @apply bg-emerald-600 text-white font-bold border-2 border-emerald-900 rounded-xl shadow-[3px_3px_0px_0px_#064E3B] hover:translate-x-[-1px] hover:translate-y-[-1px] hover:shadow-[4px_4px_0px_0px_#064E3B] hover:bg-emerald-700 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none transition-all;
+    @apply inline-flex items-center justify-center font-semibold rounded-lg shadow-sm hover:shadow-md hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200;
+    color: #1D0A30;
+    background-color: #A3E635;
+  }
+  .brutal-button-emerald:hover {
+    background-color: #BEF264;
   }
 
-  /* Badges - Refined Micro-Pills */
+  /* Badges & Pills */
   .brutal-badge {
-    @apply font-mono text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-lg border border-forest-900/30;
+    @apply font-sans text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full;
+    border: 1px solid #E5DCF0;
   }
 
-  /* Typographic Hierarchy Standards */
+  .chip-pill {
+    @apply inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold;
+  }
+
+  /* Clean Editorial Typographic Hierarchy (Inspired by Reference) */
   .heading-display {
-    @apply font-sans font-black tracking-tight text-4xl sm:text-5xl md:text-6xl lg:text-7xl leading-[1.06];
+    @apply font-sans font-medium tracking-tight text-3xl sm:text-4xl md:text-5xl leading-[1.15];
+    color: #1D0A30;
   }
 
   .heading-xl {
-    @apply font-sans font-black tracking-tight text-2xl sm:text-3xl md:text-4xl leading-tight;
+    @apply font-sans font-semibold tracking-tight text-2xl sm:text-3xl md:text-4xl leading-tight;
+    color: #1D0A30;
   }
 
   .heading-lg {
-    @apply font-sans font-black tracking-tight text-xl sm:text-2xl leading-snug;
+    @apply font-sans font-semibold tracking-tight text-xl sm:text-2xl leading-snug;
+    color: #1D0A30;
   }
 
   .heading-md {
-    @apply font-sans font-bold tracking-tight text-lg sm:text-xl leading-snug;
+    @apply font-sans font-semibold tracking-tight text-lg sm:text-xl leading-snug;
+    color: #1D0A30;
   }
 
   .heading-sm {
-    @apply font-sans font-bold tracking-tight text-base leading-snug;
+    @apply font-sans font-semibold tracking-tight text-base leading-snug;
+    color: #1D0A30;
   }
 
   .eyebrow {
-    @apply font-mono text-[11px] font-bold uppercase tracking-widest text-forest-600;
+    @apply font-sans text-[11px] font-bold uppercase tracking-widest;
+    color: #6E508F;
   }
 
   .body-lead {
-    @apply font-sans font-normal text-base sm:text-lg md:text-xl leading-relaxed;
+    @apply font-sans font-normal text-base sm:text-lg leading-relaxed;
+    color: #533573;
   }
 
   .body-base {
     @apply font-sans font-normal text-sm sm:text-base leading-relaxed;
+    color: #533573;
   }
 
   .body-sm {
     @apply font-sans font-normal text-xs sm:text-sm leading-normal;
-  }
-
-  /* Signature Atmospheric Bio-Tint */
-  .ambient-glow {
-    background: radial-gradient(circle at 50% -5%, rgba(5, 150, 105, 0.20) 0%, rgba(16, 185, 129, 0.12) 30%, rgba(14, 165, 233, 0.08) 55%, transparent 75%);
-  }
-
-  .bio-screen-tint {
-    background: linear-gradient(180deg, rgba(236, 253, 245, 0.50) 0%, rgba(248, 250, 252, 0.80) 60%, rgba(248, 250, 252, 1) 100%);
+    color: #6E508F;
   }
 
   /* Animations */
@@ -125,7 +244,7 @@
   }
 
   .skeleton-shimmer {
-    background: linear-gradient(90deg, #EBF4EF 25%, #DDD9C5 50%, #EBF4EF 75%);
+    background: linear-gradient(90deg, #FAF8FC 25%, #E5DCF0 50%, #FAF8FC 75%);
     background-size: 200% 100%;
     animation: shimmer 1.5s infinite;
   }

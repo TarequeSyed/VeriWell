@@ -7,47 +7,86 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Modern Dribbble/ColorHunt Deep Slate & Charcoal
-        forest: {
-          950: '#020617', // High-contrast deep slate
-          900: '#0F172A', // Primary structural slate borders & dark buttons
-          800: '#1E293B', // Primary text & active card headers
-          700: '#334155', // Secondary body copy
-          600: '#475569', // Muted captions & secondary metadata
-          500: '#64748B',
+        // Deep Midnight Plum / Aubergine (Editorial & Authoritative ink from reference)
+        plum: {
+          950: '#1D0A30',
+          900: '#2A1142',
+          800: '#3D1D5C',
+          700: '#533573',
+          600: '#6E508F',
+          500: '#8E73AB',
+          200: '#E5DCF0',
+          100: '#F5F0FA',
+          50: '#FAF8FC',
         },
-        // Modern HealthTech Bio-Emerald (WCAG AAA contrast with white text)
+        // Keeping forest mapped cleanly for workspace compatibility
+        forest: {
+          950: '#1D0A30',
+          900: '#2A1142',
+          800: '#3D1D5C',
+          700: '#533573',
+          600: '#6E508F',
+          500: '#8E73AB',
+        },
+        // Electric Lime & Mint-Lime (High-contrast primary action & on-device accent)
+        lime: {
+          50: '#F7FEE7',
+          100: '#ECFCCB',
+          200: '#D9F99D',
+          300: '#BEF264',
+          400: '#A3E635',
+          500: '#84CC16',
+          600: '#65A30D',
+          700: '#4D7C0F',
+        },
+        mint: {
+          50: '#E6FAF5',
+          100: '#CCF5EB',
+          400: '#2DF0B5',
+          500: '#14E6A8', // Signature bright mint-lime CTA
+          600: '#0AC990',
+        },
+        // Vibrant Magenta / Orchid (High-contrast header & cloud intelligence accent)
+        magenta: {
+          50: '#FDF4FF',
+          100: '#FAE8FF',
+          200: '#F5D0FE',
+          300: '#F0ABFC',
+          400: '#E879F9',
+          500: '#D946EF',
+          600: '#C026D3',
+          700: '#A21CAF',
+        },
+        // Bio-Emerald for clinical verification statuses
         emerald: {
-          50: '#ECFDF5',  // Soft calming mint tint
-          100: '#D1FAE5', // Light mint accent
-          200: '#A7F3D0', // Mint border
+          50: '#ECFDF5',
+          100: '#D1FAE5',
+          200: '#A7F3D0',
           300: '#6EE7B7',
           400: '#34D399',
-          500: '#10B981', // Luminescent accent
-          600: '#059669', // Primary CTA emerald (prestigious, high-contrast)
-          700: '#047857', // Hover state
-          800: '#065F46', // Deep grounding emerald
-          900: '#064E3B', // Dark emerald shadow & headers
+          500: '#10B981',
+          600: '#059669',
+          700: '#047857',
+          800: '#065F46',
+          900: '#064E3B',
           950: '#022C22',
         },
-        // Fresh Clinical Canvas (Replacing dingy yellow parchment)
+        // Crisp Pearl & White Canvas
         cream: {
-          50: '#FFFFFF',  // Pure crisp white card surface
-          100: '#F8FAFC', // Ultra-clean, luminous slate-50 canvas
-          200: '#F1F5F9', // Subtle divider
-          300: '#E2E8F0', // Border tone
-          400: '#CBD5E1',
+          50: '#FFFFFF',
+          100: '#FCFCFE',
+          200: '#F5F3F9',
+          300: '#E8E3F0',
+          400: '#D6CEE3',
         },
-        // Clinical Sage & Mint Accents
         sage: {
-          50: '#F8FAF9',
-          100: '#F0FDF4',
-          200: '#DCFCE7',
-          300: '#BBF7D0',
-          400: '#86EFAC',
-          500: '#4ADE80',
+          50: '#F4FBF8',
+          100: '#E6FAF5',
+          200: '#CCF5EB',
+          300: '#99EAD5',
+          400: '#5CD6B8',
+          500: '#28BA98',
         },
-        // Cloud Intelligence Atmospheric Sky
         sky: {
           50: '#F0F9FF',
           100: '#E0F2FE',
@@ -59,7 +98,6 @@ export default {
           900: '#0C4A6E',
           950: '#082F49',
         },
-        // Clinical Nuance & Caution Amber
         caution: {
           amber: '#D97706',
           red: '#DC2626',
@@ -67,9 +105,9 @@ export default {
         }
       },
       fontFamily: {
-        sans: ['Poppins', 'system-ui', '-apple-system', 'sans-serif'],
-        display: ['Poppins', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['JetBrains Mono', 'ui-monospace', 'monospace'],
+        sans: ['Lato', 'Poppins', 'system-ui', '-apple-system', 'sans-serif'],
+        display: ['Lato', 'Poppins', 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ['Lato', 'system-ui', '-apple-system', 'sans-serif'],
       },
     },
   },
