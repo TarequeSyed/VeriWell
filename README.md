@@ -61,8 +61,8 @@ Instead of forcing a single AI model to handle both public debunking and private
            ▼                                                 ▼
 ┌─────────────────────────────────────┐   ┌─────────────────────────────────────┐
 │      PUBLIC CLOUD DOMAIN            │   │      PRIVATE ON-DEVICE DOMAIN       │
-│  Model: Gemini 3.5 Flash-Lite       │   │  Model: Chrome Built-in Gemini Nano │
-│  SDK: Firebase AI Logic             │   │  API: window.LanguageModel          │
+│  Model: Gemini 3.5 Flash-Lite       │   │  Model: Gemini Nano (On-Device)     │
+│  SDK: Firebase AI Logic             │   │  SDK: Firebase AI Logic             │
 │  Mode: ONLY_IN_CLOUD                │   │  Mode: ONLY_ON_DEVICE               │
 ├─────────────────────────────────────┤   ├─────────────────────────────────────┤
 │ • Viral claim parsing & OCR vision  │   │ • Patient fears & hesitation        │
@@ -70,7 +70,7 @@ Instead of forcing a single AI model to handle both public debunking and private
 │ • Grounding against WHO/NIDDK       │   │ • Empathetic non-judgmental reply   │
 │ • Hallucination citation audit      │   │ • Socratic teach-back scoring       │
 │ • Public WhatsApp counter-forwards  │   │ • Zero-knowledge (0 KB network out) │
-│ • 100% cloud knowledge base        │   │ • 100% offline & local memory       │
+│ • 100% cloud knowledge base         │   │ • 100% offline & local memory       │
 └─────────────────────────────────────┘   └─────────────────────────────────────┘
 ```
 
@@ -101,7 +101,7 @@ flowchart TD
     subgraph DEVICE_DOMAIN["🛡️ Private On-Device Domain (Zero Network Egress)"]
         direction TB
         PrivateInput["Intimate Patient Hesitations, Fears & Doubts"]
-        GeminiNano["Chrome Built-in Gemini Nano<br/>(LanguageModel Prompt API)"]
+        GeminiNano["Firebase AI Logic (ONLY_ON_DEVICE)<br/>Gemini Nano On-Device Engine"]
         EmpathyReflection["Empathetic Reflection & Validation<br/>(0 KB Egress Sanctuary)"]
         TeachBack["Socratic Teach-Back Loop<br/>(Patient Comprehension Score)"]
         
@@ -130,8 +130,8 @@ flowchart TD
 - **Hallucination Guardrails**: Cross-references claims strictly against authentic WHO and NIDDK guidelines; any citation not present in the curated corpus is stripped.
 - **On-Device Narration (TTS)**: Built-in local audio narration reads the clinical verdict aloud in fluent **English** or **Hindi**.
 
-### 2. Private Belief Engine (100% On-Device Gemini Nano)
-- **Zero-Knowledge Privacy Sanctum**: Everything entered here is processed 100% locally in browser memory via Chrome's Built-in Prompt API (`window.LanguageModel`). **0 KB is transmitted over the network.**
+### 2. Private Belief Engine (100% On-Device Gemini Nano via Firebase AI Logic)
+- **Zero-Knowledge Privacy Sanctum**: Everything entered here is processed 100% locally on-device using Firebase AI Logic's `InferenceMode.ONLY_ON_DEVICE` mode. **0 KB is transmitted over the network.**
 - **Empathetic Emotional Validation**: Identifies the root hesitation (`side_effects`, `cost`, `trust`, `access`, `misunderstanding`) and validates the patient's emotional feeling without endorsing medical inaccuracies.
 - **Socratic Teach-Back**: Generates a gentle reflection question assessing patient understanding rather than quizzing them aggressively.
 - **Instant Local Fallback Engine**: If Chrome's experimental flags are pending or unconfigured, VeriWell's local heuristic engine steps in immediately without network calls, guaranteeing seamless resilience for evaluators.
@@ -206,7 +206,7 @@ Health misinformation causes immense damage in South Asia and diaspora communiti
 | **Styling & Design** | Tailwind CSS + Custom Neo-Brutalist Tokens | Tactile clinical aesthetic, high-contrast typography, ambient mesh glow |
 | **Typography** | Google Fonts (Poppins + JetBrains Mono) | Humanist, accessible medical-grade typography |
 | **Cloud AI** | Firebase AI Logic (`@firebase/ai`) | `ONLY_IN_CLOUD` Gemini 3.5 Flash-Lite for viral claim deconstruction & OCR |
-| **On-Device AI** | Chrome Built-in Prompt API (`LanguageModel`) | `ONLY_ON_DEVICE` Gemini Nano for 0KB-egress patient reflection |
+| **On-Device AI** | Firebase AI Logic (`InferenceMode.ONLY_ON_DEVICE`) | Native SDK integration with Gemini Nano for 0KB-egress patient reflection |
 | **Backend & Telemetry**| Firebase App Check, Auth, Firestore | Anonymous Auth & non-blocking `evidence_traces` persistence |
 | **Speech Narration** | Web Speech API (`SpeechSynthesis`) | 100% Local On-Device TTS in English (`en-US`) and Hindi (`hi-IN`) |
 | **Validation Schemas** | Zod | Runtime inference schema validation & citation guardrails |
