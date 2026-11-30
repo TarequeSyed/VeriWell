@@ -20,18 +20,19 @@
 2. [The VeriWell Solution](#-the-veriwell-solution)
 3. [Dual-Domain Privacy Architecture](#-dual-domain-privacy-architecture)
 4. [Platform Modules & Feature Tour](#-platform-modules--feature-tour)
-   - [1. Public Claim Lab (Multimodal Vision OCR)](#1-public-claim-lab-multimodal-vision-ocr)
+   - [1. Public Claim Lab (Multimodal — Text, Image, Video, YouTube)](#1-public-claim-lab-multimodal--text-image-video-youtube)
    - [2. Private Belief Engine (100% On-Device Gemini Nano)](#2-private-belief-engine-100-on-device-gemini-nano)
    - [3. Family Bridge & Doctor Visit Checklist](#3-family-bridge--doctor-visit-checklist)
    - [4. Verified Evidence Stories & Local TTS](#4-verified-evidence-stories--local-tts)
    - [5. Hybrid Monitor & 1-Click Offline Simulator](#5-hybrid-monitor--1-click-offline-simulator)
-5. [Evaluation Guide for Hackathon Judges](#-evaluation-guide-for-hackathon-judges)
-6. [Tech Stack Matrix](#-tech-stack-matrix)
-7. [Repository Structure](#-repository-structure)
-8. [Quickstart & Setup](#-quickstart--setup)
-9. [Enabling Gemini Nano in Chrome](#-enabling-gemini-nano-in-chrome)
-10. [Evidence Grounding & Citations](#-evidence-grounding--citations)
-11. [License](#-license)
+5. [What's New](#-whats-new)
+6. [Evaluation Guide for Hackathon Judges](#-evaluation-guide-for-hackathon-judges)
+7. [Tech Stack Matrix](#-tech-stack-matrix)
+8. [Repository Structure](#-repository-structure)
+9. [Quickstart & Setup](#-quickstart--setup)
+10. [Enabling Gemini Nano in Chrome](#-enabling-gemini-nano-in-chrome)
+11. [Evidence Grounding & Citations](#-evidence-grounding--citations)
+12. [License](#-license)
 
 ---
 
@@ -122,13 +123,41 @@ flowchart TD
 
 ## 🚀 Platform Modules & Feature Tour
 
-### 1. Public Claim Lab (Multimodal Vision OCR)
-- **Input Flexibility**: Type or paste viral forward text, or upload a social media image screenshot (`PNG`, `JPG`, `WEBP`).
-- **Sanitization Consent Gate**: Enforces explicit user consent before sending non-private public health forwards to cloud verification.
-- **Multimodal Deconstruction**: Transcribes screenshot text using Gemini Flash-Lite and decomposes complex messages into atomic, testable claims.
-- **Audited Verdict Badges**: Evaluates each claim into `supported`, `contradicted`, `misleading`, or `insufficient_evidence`.
-- **Hallucination Guardrails**: Cross-references claims strictly against authentic WHO and NIDDK guidelines; any citation not present in the curated corpus is stripped.
-- **On-Device Narration (TTS)**: Built-in local audio narration reads the clinical verdict aloud in fluent **English** or **Hindi**.
+### 1. Public Claim Lab (Multimodal — Text, Image, Video, YouTube)
+
+The Claim Lab is VeriWell's primary analysis surface. It accepts four distinct input modes, all powered by **Firebase AI Logic (Gemini 3.5 Flash-Lite)** in `ONLY_IN_CLOUD` mode.
+
+#### Text & Image OCR
+- **Paste or type** any viral health forward, WhatsApp message, or social media caption.
+- **Upload a screenshot** (`PNG`, `JPG`, `WEBP`) — Gemini's vision OCR transcribes the text and decomposes it into individual, testable atomic claims.
+- **Sanitization Consent Gate**: Explicit consent is required before any content is sent to the cloud.
+
+#### Video Fact-Checking (MP4 / WebM / MOV)
+- **Upload local video files** up to 60 MB (`.mp4`, `.webm`, `.mov`).
+- **In-browser FFmpeg compression**: Before sending to Gemini, the video is automatically compressed entirely in the browser using `@ffmpeg/ffmpeg` (single-thread WASM — no COOP/COEP headers needed, preserves Google Sign-In popups):
+  - 1 fps frame extraction
+  - Max 480p resolution
+  - 16 kHz mono 32 kbps AAC audio
+  - Hard cap at 90 seconds
+  - Files under 12 MB are passed through without recompression
+- A **live progress bar** shows compression status; a **compressed size badge** shows the before/after savings.
+- The compressed video is sent as inline base64 to Gemini for full multimodal analysis.
+
+#### YouTube & Shorts Fact-Checking
+- **Paste any YouTube or YouTube Shorts URL** (formats: `watch?v=`, `/shorts/`, `youtu.be/`, `/embed/`).
+- **1-minute cap enforced**: The duration is checked client-side via the YouTube IFrame API (no API key needed). URLs longer than 60 seconds display a rose-colored warning badge and the verify button is disabled.
+- **Embedded preview**: An inline YouTube embed lets you watch the clip before submitting.
+- The URL is passed natively to Gemini as `fileData.fileUri` — **no video download occurs**. Gemini streams the YouTube content directly (currently free in preview).
+- Gemini is instructed to analyze only the first 60 seconds (`00:00–01:00`) regardless of total length.
+
+#### Multilingual Analysis
+- All four input modes generate verdicts in **English, Hindi, and Hinglish** — Gemini detects the language of the content and responds accordingly.
+- The model fallback chain is `gemini-3.5-flash-lite` → `gemini-3.5-flash` to maximise availability.
+
+#### Verdict Output
+- **Audited Verdict Badges**: Each atomic claim is evaluated as `supported`, `contradicted`, `misleading`, or `insufficient_evidence`.
+- **Hallucination Guardrails**: Claims are grounded strictly against WHO and NIDDK guidelines.
+- **Per-Claim TTS**: Each claim card has a **Listen to Explanation** button that reads the claim, rationale, caveat, and next-step aloud using an upgraded neural voice in `en-US` or `hi-IN`.
 
 ### 2. Private Belief Engine (100% On-Device Gemini Nano via Firebase AI Logic)
 - **Zero-Knowledge Privacy Sanctum**: Everything entered here is processed 100% locally on-device using Firebase AI Logic's `InferenceMode.ONLY_ON_DEVICE` mode. **0 KB is transmitted over the network.**
@@ -160,6 +189,44 @@ flowchart TD
 - **Live Telemetry Stream**: Real-time observability dashboard displaying every inference call, elapsed execution time (ms), and actual execution source (`ON_DEVICE` vs `IN_CLOUD`).
 - **Hardware & Engine Inspector**: Visualizes Chrome Gemini Nano availability (`LanguageModel.availability()`), WebGPU readiness, and Firebase connection status.
 - **1-Click Offline Mode Simulator**: Built specifically for hackathon evaluators to test on-device resilience without unplugging their router or turning off Wi-Fi.
+
+---
+
+## ✨ What's New
+
+### Video Fake-News Detection
+VeriWell now detects health misinformation in **video content** — not just text and screenshots.
+
+| Feature | Detail |
+|---|---|
+| **Local video upload** | `.mp4`, `.webm`, `.mov` up to 60 MB |
+| **In-browser FFmpeg compression** | 1fps, 480p, 32kbps AAC — entirely in WASM, no server needed |
+| **YouTube & Shorts** | Paste any YouTube URL; Gemini analyzes the video natively via `fileData.fileUri` |
+| **1-minute cap** | Duration checked via IFrame API (no API key); videos >60s are hard-disabled |
+| **Multilingual verdicts** | English, Hindi, and Hinglish — Gemini detects the content language automatically |
+| **Model fallback chain** | `gemini-3.5-flash-lite` → `gemini-3.5-flash` for maximum reliability |
+
+### Per-Claim Text-to-Speech
+Every individual claim card now has a **Listen to Explanation** button:
+- Narrates the claim text, rationale, caveat, and next-step in one continuous reading.
+- **Upgraded neural voice scoring**: Neural/Natural/Online voices ranked first; Google/Apple named voices (Swara, Madhur, Aria, Jenny, Samantha) ranked second; legacy SAPI voices (David, Zira, Mark) deprioritised.
+- Automatically switches between `en-US` and `hi-IN` based on the app language setting.
+- Strips `[MM:SS]` timestamp markers from narration text for clean playback.
+
+### Decision Firewall
+A new rule-based pre/post-flight guardrail layer (`decisionFirewall.ts`) runs on every AI-generated health claim before it is shown to the user, catching dangerous or incomplete outputs that pass Zod schema validation but violate clinical safety rules.
+
+### Design System Overhaul
+- **Lato** replaces Poppins + JetBrains Mono as the single typeface across the entire app.
+- New **plum / lime / magenta / mint** Tailwind color palette with semantic button classes (`btn-mint`, `btn-magenta`, `btn-pine`).
+- Redesigned landing page: split hero with flowing SVG wave mesh, 4-column Intelligence Pillars, asymmetric module grid, pre-footer CTA.
+- New VeriWell SVG logo emblem: lime ECG wave + magenta pulse dot on deep plum background.
+- All emoji UI indicators replaced with crisp **Lucide React** vector icons.
+
+### Firebase App Check Fix
+- Resolved a critical `@firebase/ai` SDK bug: when `HybridParams.mode` is set, the SDK silently ignores a top-level `model` field and falls back to the deprecated `gemini-2.5-flash-lite` (which returns HTTP 404 for new users).
+- **Fix**: `model` and `generationConfig` are now always nested inside `inCloudParams: {}`.
+- Added `ReCaptchaEnterpriseProvider` + debug token support in `config.ts` for local development.
 
 ---
 
@@ -203,12 +270,16 @@ Health misinformation causes immense damage in South Asia and diaspora communiti
 |---|---|---|
 | **Frontend Framework** | React 18 + TypeScript | Component tree & strict type-safety |
 | **Build & Bundler** | Vite 5 | Sub-second HMR & optimized production bundling |
-| **Styling & Design** | Tailwind CSS + Custom Neo-Brutalist Tokens | Tactile clinical aesthetic, high-contrast typography, ambient mesh glow |
-| **Typography** | Google Fonts (Poppins + JetBrains Mono) | Humanist, accessible medical-grade typography |
-| **Cloud AI** | Firebase AI Logic (`@firebase/ai`) | `ONLY_IN_CLOUD` Gemini 3.5 Flash-Lite for viral claim deconstruction & OCR |
+| **Styling & Design** | Tailwind CSS + Plum/Lime/Magenta Design Tokens | Clinical aesthetic, high-contrast typography, ambient mesh glow |
+| **Typography** | Google Fonts (Lato) | Clean, accessible medical-grade humanist typeface |
+| **Cloud AI** | Firebase AI Logic (`@firebase/ai`) | `ONLY_IN_CLOUD` Gemini 3.5 Flash-Lite for viral claim deconstruction, OCR, video & YouTube analysis |
 | **On-Device AI** | Firebase AI Logic (`InferenceMode.ONLY_ON_DEVICE`) | Native SDK integration with Gemini Nano for 0KB-egress patient reflection |
+| **Video Compression** | `@ffmpeg/ffmpeg` (single-thread WASM) | In-browser video compression before Gemini upload — no COOP/COEP headers needed |
+| **YouTube Integration** | YouTube IFrame API (no API key) | Client-side duration validation for Shorts/videos, 1-minute cap enforcement |
 | **Backend & Telemetry**| Firebase App Check, Auth, Firestore | Anonymous Auth & non-blocking `evidence_traces` persistence |
-| **Speech Narration** | Web Speech API (`SpeechSynthesis`) | 100% Local On-Device TTS in English (`en-US`) and Hindi (`hi-IN`) |
+| **App Check** | reCAPTCHA Enterprise + Debug Token | Protects Firebase AI Logic endpoints from abuse |
+| **Speech Narration** | Web Speech API (`SpeechSynthesis`) | Per-claim TTS in English (`en-US`) and Hindi (`hi-IN`) with neural voice scoring |
+| **Decision Firewall** | Custom rule engine (`decisionFirewall.ts`) | Pre/post-flight rule checks on all AI-generated health claims |
 | **Validation Schemas** | Zod | Runtime inference schema validation & citation guardrails |
 | **Icons** | Lucide React | High-contrast clinical and architectural iconography |
 
@@ -222,22 +293,28 @@ veriwell/
 │   └── favicon.svg                    # Vector bio-pulse clinical brand icon
 ├── src/
 │   ├── components/
-│   │   ├── VeriWellLogo.tsx           # Brandmark with responsive Hybrid AI badge
-│   │   ├── LandingPage.tsx            # Marketing hero, bento feature grid & specs
-│   │   ├── ClaimLab.tsx               # Public claim & multimodal screenshot analysis
+│   │   ├── VeriWellLogo.tsx           # SVG emblem: lime ECG wave + magenta dot on plum bg
+│   │   ├── LandingPage.tsx            # Split hero, Intelligence Pillars, module grid, CTA
+│   │   ├── ClaimLab.tsx               # 4-tab multimodal claim lab: text/image/video/YouTube
 │   │   ├── BeliefEngine.tsx           # 100% on-device private empathetic educator
 │   │   ├── FamilyBridge.tsx           # WhatsApp counter-forwards & clinician cards
 │   │   ├── EvidenceStories.tsx        # WHO/NIDDK cards with local dual-language TTS
 │   │   ├── HybridMonitor.tsx          # Real-time latency, routing & offline sim
 │   │   ├── PrivacyBoundaryVisualizer.tsx # Animated dual-domain architecture diagram
-│   │   └── AuthModal.tsx              # Google Auth & Demo sign-in modal
+│   │   ├── AuthModal.tsx              # Google Auth & Demo sign-in modal
+│   │   └── ui/
+│   │       └── bg-gredient.tsx        # Radial BgGradient ambient backdrop component
 │   ├── data/
-│   │   └── evidence.json              # Curated WHO & NIDDK evidence cards (EN + HI)
+│   │   ├── evidence.json              # Curated WHO & NIDDK evidence cards (EN + HI)
+│   │   └── evaluationScenarios.ts     # Decision firewall test dataset
 │   ├── i18n/
 │   │   └── translations.ts            # Complete English ↔ Hindi localization dictionary
+│   ├── lib/
+│   │   └── utils.ts                   # cn() helper (clsx + tailwind-merge)
 │   ├── services/
 │   │   ├── ai/
-│   │   │   ├── router.ts              # Hybrid routing engine (Cloud vs Nano + fallbacks)
+│   │   │   ├── router.ts              # Hybrid routing engine + video/YouTube cloud verifiers
+│   │   │   ├── decisionFirewall.ts    # Rule-based pre/post-flight AI claim guardrails
 │   │   │   └── familyBridge.ts        # Counter-message & doctor question generator
 │   │   ├── evidence/
 │   │   │   └── index.ts               # Evidence corpus lookup & citation auditor
@@ -245,16 +322,20 @@ veriwell/
 │   │   │   ├── config.ts              # Resilient Firebase & App Check initializer
 │   │   │   ├── auth.ts                # Anonymous & Google OAuth with demo fallback
 │   │   │   └── firestore.ts           # Telemetry & verification event logging
-│   │   └── speech/
-│   │       └── index.ts               # Local browser TTS with Hindi & English voice matcher
+│   │   ├── speech/
+│   │   │   └── index.ts               # Neural TTS voice scoring + per-claim narration
+│   │   └── video/
+│   │       ├── compressor.ts          # Single-thread FFmpeg WASM in-browser compressor
+│   │       └── youtube.ts             # YouTube URL parser + IFrame duration checker
 │   ├── types/
 │   │   └── index.ts                   # Zod schemas & TypeScript interfaces
-│   ├── App.tsx                        # Root layout, static navbar & view mode manager
-│   ├── index.css                      # Atmospheric mesh canvas & Neo-Brutalist utilities
+│   ├── App.tsx                        # Root layout, left-sidebar dashboard & view manager
+│   ├── index.css                      # Plum/lime/magenta tokens, typography, button utilities
 │   └── main.tsx                       # React application bootstrap
 ├── firestore.rules                    # Declarative Firestore security rules
 ├── firebase.json                      # Firebase Hosting & CLI configuration
-├── tailwind.config.js                 # Custom color palette & typography tokens
+├── tailwind.config.js                 # Plum/lime/mint/magenta palette & font tokens
+├── HACKATHON_COMPLIANCE.md            # Firebase AI Logic usage audit trail
 ├── CHANGELOG.md                       # Complete development history
 ├── PROGRESS.md                        # Milestone & action tracker
 └── package.json
@@ -293,7 +374,8 @@ VITE_FIREBASE_PROJECT_ID=your_project_id
 VITE_FIREBASE_STORAGE_BUCKET=your_project_id.firebasestorage.app
 VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
 VITE_FIREBASE_APP_ID=your_app_id
-VITE_FIREBASE_APPCHECK_DEBUG=true
+VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=your_recaptcha_enterprise_site_key
+VITE_FIREBASE_APPCHECK_DEBUG_TOKEN=your_appcheck_debug_token
 VITE_FIREBASE_AI_CLOUD_MODEL=gemini-3.5-flash-lite
 ```
 
