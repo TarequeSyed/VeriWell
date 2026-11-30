@@ -254,7 +254,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     title="Instant 1-Click Demo for Hackathon Judges"
                   >
                     <Zap className="w-4 h-4 text-plum-950 fill-plum-950" />
-                    <span>{isHindi ? '1-क्लिक जज डेमो' : '1-Click Judge Demo'}</span>
+                    <span>{isHindi ? 'जज साइन इन' : 'Judge Sign In'}</span>
                   </button>
 
                   {isLoggedIn ? (
@@ -720,7 +720,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               className="btn-mint px-6 py-3 text-sm inline-flex items-center gap-2 font-semibold"
             >
               <Zap className="w-4 h-4 text-plum-950 fill-plum-950" />
-              <span>{isHindi ? '1-क्लिक जज डेमो' : '1-Click Judge Demo'}</span>
+              <span>{isHindi ? 'जज साइन इन' : 'Judge Sign In'}</span>
               <ArrowRight className="w-4 h-4 text-plum-950" />
             </button>
 

@@ -28,14 +28,28 @@ import { PrivacyBoundaryVisualizer } from './components/PrivacyBoundaryVisualize
 import { LandingPage } from './components/LandingPage';
 import { AuthModal } from './components/AuthModal';
 import { VeriWellLogo } from './components/VeriWellLogo';
+import { VoiceOrb } from './components/VoiceOrb';
 import { Component as BgGradient } from '@/components/ui/bg-gredient';
-import { subscribeToAuth, signOutUser, signInAsJudgeDemo, signInAsGuestDemo, AuthUser } from './services/firebase/auth';
+import { VoiceCommandProvider, useVoiceCommand } from './contexts/VoiceCommandContext';
+import { CloudQueueProvider, useCloudQueue } from './contexts/CloudQueueContext';
+import { consumeNativeSharedText } from './lib/capacitorBridge';
+import { subscribeToAuth, signOutUser, isAuthorizedJudgeEmail, AuthUser } from './services/firebase/auth';
 import { translations, Language } from './i18n/translations';
 
 type WorkspaceTab = 'claim-lab' | 'belief-engine' | 'family-bridge' | 'stories' | 'monitor';
 type ViewMode = 'landing' | 'workspace';
 
 export function App() {
+  return (
+    <CloudQueueProvider>
+      <VoiceCommandProvider>
+        <AppInner />
+      </VoiceCommandProvider>
+    </CloudQueueProvider>
+  );
+}
+
+function AppInner() {
   const [viewMode, setViewMode] = useState<ViewMode>('landing');
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('claim-lab');
   const [lang, setLang] = useState<Language>('en');
@@ -47,9 +61,31 @@ export function App() {
     claimText: string;
     evidenceExcerpt: string;
   } | null>(null);
+  const [pendingSharedInput, setPendingSharedInput] = useState<string | null>(() => consumeNativeSharedText());
 
   const t = translations[lang];
   const isHindi = lang === 'hi';
+  const { isOffline, queuedJobs } = useCloudQueue();
+  const pendingQueueCount = queuedJobs.filter((j) => j.status === 'queued' || j.status === 'processing').length;
+
+  // ── Voice command navigation & context sync ───────────────────────────────
+  const { registerNavigate, setAppContext } = useVoiceCommand();
+  useEffect(() => {
+    setAppContext({ viewMode, activeTab });
+  }, [viewMode, activeTab, setAppContext]);
+
+  useEffect(() => {
+    const unregister = registerNavigate((tab) => {
+      if (tab === 'home') {
+        setViewMode('landing');
+        return;
+      }
+      setViewMode('workspace');
+      setActiveTab(tab as WorkspaceTab);
+      setIsMobileSidebarOpen(false);
+    });
+    return () => unregister();
+  }, [registerNavigate]);
 
   useEffect(() => {
     const unsubscribe = subscribeToAuth((user) => {
@@ -58,6 +94,32 @@ export function App() {
     return () => unsubscribe();
   }, []);
 
+  // Listen for Android Share Sheet intents (warm resume or cold start)
+  useEffect(() => {
+    const initial = consumeNativeSharedText();
+    if (initial) setPendingSharedInput(initial);
+
+    const onSharedIntent = (e: Event) => {
+      const detail = (e as CustomEvent<{ text?: string }>).detail;
+      const txt = detail?.text?.trim() || consumeNativeSharedText();
+      if (txt) setPendingSharedInput(txt);
+    };
+    window.addEventListener('veriwell:shared-intent', onSharedIntent);
+    return () => window.removeEventListener('veriwell:shared-intent', onSharedIntent);
+  }, []);
+
+  // Route shared link/text straight into ClaimLab (or AuthModal if not signed in yet)
+  useEffect(() => {
+    if (!pendingSharedInput) return;
+    if (currentUser && !currentUser.isAnonymous) {
+      setViewMode('workspace');
+      setActiveTab('claim-lab');
+      setIsMobileSidebarOpen(false);
+    } else {
+      setIsAuthModalOpen(true);
+    }
+  }, [pendingSharedInput, currentUser]);
+
   const handleSelectClaimForBelief = (claimText: string, evidenceExcerpt: string) => {
     setSelectedClaimForBelief({ claimText, evidenceExcerpt });
     setActiveTab('belief-engine');
@@ -65,26 +127,22 @@ export function App() {
     setIsMobileSidebarOpen(false);
   };
 
-  // 1-Click Judge launch directly into the live workspace
-  const handleJudgeDirectLaunch = async () => {
-    try {
-      await signInAsJudgeDemo();
-    } catch (err) {
-      console.warn('Judge Demo fallback execution:', err);
+  // Judge Sign-In: if already authenticated, open workspace; otherwise open AuthModal
+  const handleJudgeDirectLaunch = () => {
+    if (currentUser && !currentUser.isAnonymous) {
+      setViewMode('workspace');
+      setActiveTab('claim-lab');
+      setIsMobileSidebarOpen(false);
+      return;
     }
-    setViewMode('workspace');
-    setActiveTab('claim-lab');
-    setIsMobileSidebarOpen(false);
+    setIsAuthModalOpen(true);
   };
 
-  // Direct feature launch from landing cards
-  const handleLaunchFeature = async (tab: WorkspaceTab) => {
-    if (!currentUser) {
-      try {
-        await signInAsGuestDemo();
-      } catch {
-        // Continue even if offline
-      }
+  // Direct feature launch from landing cards (requires sign-in)
+  const handleLaunchFeature = (tab: WorkspaceTab) => {
+    if (!currentUser || currentUser.isAnonymous) {
+      setIsAuthModalOpen(true);
+      return;
     }
     setActiveTab(tab);
     setViewMode('workspace');
@@ -97,11 +155,9 @@ export function App() {
     setIsMobileSidebarOpen(false);
   };
 
-  const isGoogleUser = Boolean(currentUser?.email && !currentUser?.isAnonymous);
-  const isJudge = !isGoogleUser && Boolean(
-    currentUser?.displayName?.includes('Judge') ||
-    (currentUser?.isAnonymous && !currentUser?.email)
-  );
+  const isSignedIn = Boolean(currentUser && !currentUser.isAnonymous);
+  const isJudge = Boolean(isSignedIn && isAuthorizedJudgeEmail(currentUser?.email));
+  const isGoogleUser = Boolean(isSignedIn && currentUser?.email && !isJudge);
 
   const getUserDisplayName = () => {
     if (isGoogleUser) {
@@ -365,10 +421,32 @@ export function App() {
                 </button>
               </div>
 
-              <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-plum-200/80 shadow-subtle text-xs font-semibold text-plum-950">
-                <Cpu className="w-3.5 h-3.5 text-lime-600" />
-                <span>{isHindi ? 'हाइब्रिड AI सक्रिय' : 'Hybrid AI Active'}</span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('monitor')}
+                className={`hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border shadow-subtle text-xs font-semibold transition-colors ${
+                  isOffline
+                    ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
+                    : 'bg-white border-plum-200/80 text-plum-950 hover:bg-plum-50'
+                }`}
+                title={isOffline ? 'On-Device Only Mode (click to open Hybrid Monitor)' : 'Hybrid AI Active'}
+              >
+                <Cpu className={`w-3.5 h-3.5 ${isOffline ? 'text-amber-600' : 'text-lime-600'}`} />
+                <span>
+                  {isOffline
+                    ? isHindi
+                      ? 'ऑफलाइन (ऑन-डिवाइस)'
+                      : 'On-Device Only'
+                    : isHindi
+                    ? 'हाइब्रिड AI सक्रिय'
+                    : 'Hybrid AI Active'}
+                </span>
+                {pendingQueueCount > 0 && (
+                  <span className="ml-1 px-1.5 py-0.5 rounded-full bg-amber-600 text-white text-[10px] font-bold">
+                    {pendingQueueCount}
+                  </span>
+                )}
+              </button>
             </div>
           </header>
 
@@ -385,6 +463,8 @@ export function App() {
                 <ClaimLab
                   onSelectClaimForBelief={handleSelectClaimForBelief}
                   lang={lang}
+                  sharedInput={pendingSharedInput}
+                  onConsumeSharedInput={() => setPendingSharedInput(null)}
                 />
               )}
 
@@ -421,13 +501,16 @@ export function App() {
           }}
           lang={lang}
         />
+
+        {/* Voice Orb — floating bottom-center */}
+        <VoiceOrb lang={lang} />
       </div>
     );
   }
 
   // ─── PUBLIC LANDING WEBSITE VIEW ───
   return (
-    <div className="min-h-screen bg-white flex flex-col selection:bg-lime-200 selection:text-plum-950 font-sans">
+    <div className="min-h-screen w-full overflow-x-hidden bg-white flex flex-col selection:bg-lime-200 selection:text-plum-950 font-sans">
       {/* Top Lime-Magenta Accent Hairline */}
       <div className="h-1 bg-gradient-to-r from-lime-400 via-mint-500 to-magenta-600" />
 
@@ -439,8 +522,8 @@ export function App() {
 
       {/* Main Public Header */}
       <header className="bg-white/95 backdrop-blur-md border-b border-plum-100 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
-          <a href="#" className="hover:opacity-90 transition-opacity">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-2 sm:gap-4 min-w-0">
+          <a href="#" className="hover:opacity-90 transition-opacity min-w-0 flex-shrink">
             <VeriWellLogo
               size="md"
               showText={true}
@@ -493,17 +576,17 @@ export function App() {
                 type="button"
                 onClick={handleJudgeDirectLaunch}
                 className="btn-mint py-2 px-3.5 text-xs inline-flex items-center gap-1.5"
-                title="1-Click Direct Demo Launch for Evaluators"
+                title="Authorized Judge Sign In"
               >
                 <Zap className="w-3.5 h-3.5 text-plum-950 fill-plum-950" />
-                <span className="hidden sm:inline">{isHindi ? 'जज डेमो' : 'Judge Demo'}</span>
+                <span className="hidden sm:inline">{isHindi ? 'जज साइन इन' : 'Judge Sign In'}</span>
               </button>
 
-              {currentUser ? (
+              {isSignedIn ? (
                 <div className="flex items-center gap-2">
                   {isGoogleUser && (
                     <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 bg-lime-50 border border-lime-300 rounded-lg text-xs font-semibold text-plum-950">
-                      {currentUser.photoURL ? (
+                      {currentUser?.photoURL ? (
                         <img src={currentUser.photoURL} alt="" className="w-4 h-4 rounded-full" referrerPolicy="no-referrer" />
                       ) : (
                         <UserIcon className="w-3.5 h-3.5 text-plum-700" />
@@ -541,7 +624,7 @@ export function App() {
             onGetStarted={() => setIsAuthModalOpen(true)}
             onJudgeDirectLaunch={handleJudgeDirectLaunch}
             onLaunchFeature={handleLaunchFeature}
-            isLoggedIn={!!currentUser}
+            isLoggedIn={isSignedIn}
           />
         </div>
       </main>
