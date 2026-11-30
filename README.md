@@ -192,10 +192,27 @@ The Claim Lab is VeriWell's primary analysis surface. It accepts four distinct i
 
 ---
 
-## ✨ What's New
+## ✨ What's New & What Makes VeriWell Unique
 
-### Video Fake-News Detection
-VeriWell now detects health misinformation in **video content** — not just text and screenshots.
+### 1. Accessibility-First Voice Orb Assistant (Dashboard)
+Designed for **elderly users and non-technical newcomers** who struggle with navigating web forms:
+- **Floating Magenta/White Orb:** Rests half-hidden at the bottom-center of the workspace dashboard; click to rise, listen, think, and speak back.
+- **Hands-Free End-to-End Verification:** Say *"I have a YouTube link in my clipboard, verify it"* → the orb opens Claim Lab's **YouTube / Shorts** tab, reads your live clipboard automatically (never hallucinating URLs), checks the 1-minute limit, triggers **Verify**, and **reads the clinical explanation aloud via TTS**.
+- **Tab-Aware & Conversational Follow-Ups:** Tracks which section, tab, and Claim Lab sub-tab is open plus all currently visible claims on screen. Ask follow-ups (*"why is claim 1 misleading?"*, *"what should I ask my doctor?"*) or general fact-based questions (*"will mixing X and Y..."*) and get direct spoken answers.
+- **Bilingual STT & TTS (`EN | हिं`):** Built-in `EN | हिं` mic toggle inside the orb (`en-IN` / `hi-IN` SpeechRecognition) + instant, synced Web Speech TTS with synchronous click-gesture unlocking for Chrome & Incognito.
+
+### 2. True Offline Mode + Auto-Flushing Cloud Queue
+When **Offline / On-Device Only** mode is enabled (or internet drops):
+- **Text Forward Runs 100% Locally (`0 KB` Cloud Egress):** Uses Chrome's on-device **Gemini Nano (`ONLY_ON_DEVICE`)** with a dynamic local WHO/NIDDK analyzer fallback — evaluating any user-entered text claim dynamically (never hardcoded).
+- **Belief Engine, Family Bridge, Decision Firewall & Evidence Stories:** Continue running 100% locally offline.
+- **Multimodal Cloud Queue (`CloudQueueContext`):** Screenshot, Video, and YouTube Shorts submissions are still allowed, **queued locally** without touching the server, and **automatically flushed to Firebase Cloud AI** in FIFO order as soon as Online / Cloud mode is restored.
+- **Live Status Visibility:** Clear tab badges (`Local` vs `Queue`), an Offline Mode banner, `ONLY_ON_DEVICE` vs `ONLY_IN_CLOUD` loading indicators, and a **Cloud Verification Queue** panel with **View Result** buttons.
+
+### 3. Live Bilingual Auto-Translation (`EN` ↔ `हिन्दी`)
+Toggling `EN` ↔ `हिन्दी` in the top navbar dynamically translates already-displayed Claim Lab verification cards (`overallSummary`, claim `text`, `rationale`, `caveat`, `nextStep`), switches Voice Orb responses to Devanagari Hindi, and switches TTS playback to `hi-IN`.
+
+### 4. Video & YouTube Shorts Fake-News Detection
+VeriWell detects health misinformation in **video content** — not just text and screenshots.
 
 | Feature | Detail |
 |---|---|
@@ -206,51 +223,45 @@ VeriWell now detects health misinformation in **video content** — not just tex
 | **Multilingual verdicts** | English, Hindi, and Hinglish — Gemini detects the content language automatically |
 | **Model fallback chain** | `gemini-3.5-flash-lite` → `gemini-3.5-flash` for maximum reliability |
 
-### Per-Claim Text-to-Speech
-Every individual claim card now has a **Listen to Explanation** button:
+### 5. Per-Claim Text-to-Speech
+Every individual claim card has a **Listen to Explanation** button:
 - Narrates the claim text, rationale, caveat, and next-step in one continuous reading.
-- **Upgraded neural voice scoring**: Neural/Natural/Online voices ranked first; Google/Apple named voices (Swara, Madhur, Aria, Jenny, Samantha) ranked second; legacy SAPI voices (David, Zira, Mark) deprioritised.
+- **Upgraded voice scoring:** Neural/Natural/Online voices ranked first; Google/Apple named voices (Swara, Madhur, Aria, Jenny, Samantha) ranked second; legacy SAPI voices deprioritised, with a strict language-matched local OS voice watchdog for Incognito.
 - Automatically switches between `en-US` and `hi-IN` based on the app language setting.
 - Strips `[MM:SS]` timestamp markers from narration text for clean playback.
 
-### Decision Firewall
-A new rule-based pre/post-flight guardrail layer (`decisionFirewall.ts`) runs on every AI-generated health claim before it is shown to the user, catching dangerous or incomplete outputs that pass Zod schema validation but violate clinical safety rules.
+### 6. Authorized Judge Sign-In & Resource Protection
+- Replaced open anonymous 1-click bypass with **Authorized Judge Sign-In** (`signInAsJudge` via Firebase Email/Password Auth, restricted strictly to the single email configured in `VITE_JUDGE_EMAIL` inside `.env.local`) alongside **Sign In with Google**.
 
-### Design System Overhaul
-- **Lato** replaces Poppins + JetBrains Mono as the single typeface across the entire app.
-- New **plum / lime / magenta / mint** Tailwind color palette with semantic button classes (`btn-mint`, `btn-magenta`, `btn-pine`).
-- Redesigned landing page: split hero with flowing SVG wave mesh, 4-column Intelligence Pillars, asymmetric module grid, pre-footer CTA.
-- New VeriWell SVG logo emblem: lime ECG wave + magenta pulse dot on deep plum background.
-- All emoji UI indicators replaced with crisp **Lucide React** vector icons.
-
-### Firebase App Check Fix
-- Resolved a critical `@firebase/ai` SDK bug: when `HybridParams.mode` is set, the SDK silently ignores a top-level `model` field and falls back to the deprecated `gemini-2.5-flash-lite` (which returns HTTP 404 for new users).
-- **Fix**: `model` and `generationConfig` are now always nested inside `inCloudParams: {}`.
-- Added `ReCaptchaEnterpriseProvider` + debug token support in `config.ts` for local development.
+### 7. Decision Firewall & Design System Overhaul
+- **Decision Firewall (`decisionFirewall.ts`):** Rule-based pre/post-flight guardrails on AI-generated health claims.
+- **Lato + Plum/Lime/Magenta Palette:** Redesigned split-hero landing page, left-sidebar dashboard, custom VeriWell SVG emblem, and Lucide React iconography (zero emojis).
+- **Firebase App Check Fix:** Nested `model` and `generationConfig` inside `inCloudParams: {}` to prevent `@firebase/ai` from falling back to deprecated `gemini-2.5-flash-lite` (404), plus `ReCaptchaEnterpriseProvider` + debug token support.
 
 ---
 
 ## ⚡ Evaluation Guide for Hackathon Judges
 
-We have made evaluating VeriWell effortless and instant:
-
-### 1. Instant 1-Click Evaluator Launch
-- On the homepage, click the prominent green **"⚡ Judge Demo"** button.
-- You are instantly signed in to an isolated guest session and launched directly into the clinical workspace — **no Google login or manual credentials required**.
+### 1. Authorized Judge Sign-In
+- On the homepage, click **"⚡ Judge Sign In"** and enter the designated judge email (`VITE_JUDGE_EMAIL`) and password configured in Firebase Authentication, or sign in with Google.
 
 ### 2. Verify Zero-Knowledge Network Egress (0 KB Proof)
-1. Open Chrome DevTools (`F12` or `Ctrl + Shift + I`) and switch to the **Network** tab.
-2. In the filter box, type `fetch` or `xhr`.
-3. Navigate to the **Private Belief Engine** tab in VeriWell.
-4. Type an intimate health fear (e.g., *"I'm terrified that taking metformin every day will destroy my kidneys"*).
-5. Click **"Explore Private Belief"**.
-6. **Notice**: **Zero network requests are fired.** The entire empathetic reflection, concern categorization, and teach-back loop executes locally in browser memory.
-7. Switch to the **Hybrid Monitor** tab to confirm the telemetry log: `requestedMode: ONLY_ON_DEVICE`, `actualSource: ON_DEVICE`, `egress: 0 KB`.
+1. Open Chrome DevTools (`F12` or `Ctrl + Shift + I`) and switch to the **Network** tab (`fetch` / `xhr` filter).
+2. Navigate to the **Private Belief Engine** tab and enter an intimate health fear (e.g., *"I'm terrified that taking metformin every day will destroy my kidneys"*).
+3. Click **"Explore Private Belief"** — **zero network requests are fired.**
+4. Check the **Hybrid Monitor** tab to confirm: `requestedMode: ONLY_ON_DEVICE`, `actualSource: ON_DEVICE`, `egress: 0 KB`.
 
-### 3. Test 1-Click Offline Resilience
-1. Navigate to the **Hybrid Monitor** tab.
-2. Toggle the **"Simulate Offline"** switch to **ON**.
-3. Now test the **Private Belief Engine** or **Evidence Stories**: notice they continue operating with zero network dependence!
+### 3. Test Offline Mode & Auto-Flushing Cloud Queue
+1. Navigate to **Hybrid Monitor** and toggle **"Simulate Offline"** to **ON** (or use **On-Device Only** mode).
+2. Go to **Claim Lab → Text Forward** and verify any custom health claim — it executes **locally on-device** (`ONLY_ON_DEVICE`, `0 KB` egress).
+3. Switch to **YouTube / Shorts** or **Screenshot**, submit a claim — it enters the **Cloud Verification Queue** without hitting the server.
+4. Click **"Switch to Cloud Mode"** — the queued items automatically flush to Firebase Cloud AI and display their results.
+
+### 4. Test the Voice Orb Assistant
+1. Copy a YouTube Shorts health link to your clipboard.
+2. Click the **magenta Voice Orb** at the bottom-center of the dashboard.
+3. Say *"I have a YouTube link in my clipboard, verify it"* — watch it switch tabs, paste your link, click Verify, and read the explanation aloud.
+4. Ask a follow-up question (e.g., *"Why is that misleading?"*) or toggle `EN` ↔ `हिन्दी` in the top navbar to hear the translated Hindi explanation.
 
 ---
 
@@ -272,11 +283,13 @@ Health misinformation causes immense damage in South Asia and diaspora communiti
 | **Build & Bundler** | Vite 5 | Sub-second HMR & optimized production bundling |
 | **Styling & Design** | Tailwind CSS + Plum/Lime/Magenta Design Tokens | Clinical aesthetic, high-contrast typography, ambient mesh glow |
 | **Typography** | Google Fonts (Lato) | Clean, accessible medical-grade humanist typeface |
-| **Cloud AI** | Firebase AI Logic (`@firebase/ai`) | `ONLY_IN_CLOUD` Gemini 3.5 Flash-Lite for viral claim deconstruction, OCR, video & YouTube analysis |
-| **On-Device AI** | Firebase AI Logic (`InferenceMode.ONLY_ON_DEVICE`) | Native SDK integration with Gemini Nano for 0KB-egress patient reflection |
+| **Cloud AI** | Firebase AI Logic (`firebase/ai`) | `ONLY_IN_CLOUD` Gemini 3.5 Flash-Lite for viral claim deconstruction, OCR, video, YouTube & voice Q&A |
+| **On-Device AI** | Firebase AI Logic (`InferenceMode.ONLY_ON_DEVICE`) | Gemini Nano + dynamic local WHO/NIDDK fallback for 0KB-egress patient reflection & offline text verification |
+| **Voice Assistant** | Web Speech API (`SpeechRecognition` + `SpeechSynthesis`) | Floating Voice Orb with bilingual (`en-IN` / `hi-IN`) STT, Gemini intent/Q&A routing, clipboard auto-paste & TTS |
+| **Offline Queue** | React `CloudQueueContext` | Queues Image/Video/YouTube jobs locally when offline and auto-flushes when Cloud mode returns |
 | **Video Compression** | `@ffmpeg/ffmpeg` (single-thread WASM) | In-browser video compression before Gemini upload — no COOP/COEP headers needed |
 | **YouTube Integration** | YouTube IFrame API (no API key) | Client-side duration validation for Shorts/videos, 1-minute cap enforcement |
-| **Backend & Telemetry**| Firebase App Check, Auth, Firestore | Anonymous Auth & non-blocking `evidence_traces` persistence |
+| **Backend & Telemetry**| Firebase App Check, Auth, Firestore | Google OAuth, `VITE_JUDGE_EMAIL` Judge Auth & non-blocking `evidence_traces` persistence |
 | **App Check** | reCAPTCHA Enterprise + Debug Token | Protects Firebase AI Logic endpoints from abuse |
 | **Speech Narration** | Web Speech API (`SpeechSynthesis`) | Per-claim TTS in English (`en-US`) and Hindi (`hi-IN`) with neural voice scoring |
 | **Decision Firewall** | Custom rule engine (`decisionFirewall.ts`) | Pre/post-flight rule checks on all AI-generated health claims |
@@ -301,9 +314,13 @@ veriwell/
 │   │   ├── EvidenceStories.tsx        # WHO/NIDDK cards with local dual-language TTS
 │   │   ├── HybridMonitor.tsx          # Real-time latency, routing & offline sim
 │   │   ├── PrivacyBoundaryVisualizer.tsx # Animated dual-domain architecture diagram
-│   │   ├── AuthModal.tsx              # Google Auth & Demo sign-in modal
+│   │   ├── VoiceOrb.tsx               # Floating magenta/white dashboard voice assistant
+│   │   ├── AuthModal.tsx              # Authorized Judge Sign-In & Google OAuth modal
 │   │   └── ui/
 │   │       └── bg-gredient.tsx        # Radial BgGradient ambient backdrop component
+│   ├── contexts/
+│   │   ├── VoiceCommandContext.tsx    # Voice command bus, tab-awareness & visible claims context
+│   │   └── CloudQueueContext.tsx      # Offline multimodal queue + auto-flush on reconnect
 │   ├── data/
 │   │   ├── evidence.json              # Curated WHO & NIDDK evidence cards (EN + HI)
 │   │   └── evaluationScenarios.ts     # Decision firewall test dataset
@@ -323,7 +340,9 @@ veriwell/
 │   │   │   ├── auth.ts                # Anonymous & Google OAuth with demo fallback
 │   │   │   └── firestore.ts           # Telemetry & verification event logging
 │   │   ├── speech/
-│   │   │   └── index.ts               # Neural TTS voice scoring + per-claim narration
+│   │   │   └── index.ts               # Instant Web Speech TTS with Chrome/Incognito unlock & Hindi scoring
+│   │   ├── voice/
+│   │   │   └── intentParser.ts        # Gemini command router + conversational Q&A + follow-up parser
 │   │   └── video/
 │   │       ├── compressor.ts          # Single-thread FFmpeg WASM in-browser compressor
 │   │       └── youtube.ts             # YouTube URL parser + IFrame duration checker
@@ -377,6 +396,7 @@ VITE_FIREBASE_APP_ID=your_app_id
 VITE_RECAPTCHA_ENTERPRISE_SITE_KEY=your_recaptcha_enterprise_site_key
 VITE_FIREBASE_APPCHECK_DEBUG_TOKEN=your_appcheck_debug_token
 VITE_FIREBASE_AI_CLOUD_MODEL=gemini-3.5-flash-lite
+VITE_JUDGE_EMAIL=your_authorized_judge_email@example.com
 ```
 
 > **Note**: Even if Firebase credentials are unset in `.env.local`, VeriWell includes built-in resilient clinical fallbacks and demo sessions so evaluators can inspect every feature without setup blockers.
