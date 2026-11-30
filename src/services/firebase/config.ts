@@ -1,5 +1,5 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider, CustomProvider } from 'firebase/app-check';
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
 // Firebase configuration strictly from environment variables (.env.local)
 // NEVER hardcode raw API keys or project IDs in source code.
@@ -45,23 +45,8 @@ export function initAppCheck() {
         provider: new ReCaptchaEnterpriseProvider(siteKey),
         isTokenAutoRefreshEnabled: true,
       });
-    } else if (debugToken) {
-      // Only initialize debug CustomProvider if a registered debug token is explicitly supplied
-      appCheckInstance = initializeAppCheck(app, {
-        provider: new CustomProvider({
-          getToken: () => {
-            return Promise.resolve({
-              token: debugToken,
-              expireTimeMillis: Date.now() + 60 * 60 * 1000,
-            });
-          },
-        }),
-        isTokenAutoRefreshEnabled: true,
-      });
     } else {
-      // Without a valid siteKey or registered debugToken, do NOT attach a dummy fake token.
-      // Attaching an invalid token causes Google APIs (like Vertex AI) to return HTTP 401 App Check invalid.
-      console.info("App Check: Running in development mode without token enforcement.");
+      console.info("App Check: VITE_RECAPTCHA_ENTERPRISE_SITE_KEY not set; skipping App Check initialization.");
       return null;
     }
   } catch (err) {

@@ -23,6 +23,8 @@ export interface AuthUser {
 // Firebase Auth singleton
 export const auth = getAuth(app);
 const googleProvider = new GoogleAuthProvider();
+googleProvider.addScope('profile');
+googleProvider.addScope('email');
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 // In-memory & local-storage resilient demo session state
@@ -93,7 +95,19 @@ export async function ensureAnonymousAuth(): Promise<AuthUser> {
 export async function signInWithGoogle(): Promise<User> {
   try {
     const result = await signInWithPopup(auth, googleProvider);
+    // If displayName is missing, derive a clean display name from their Google email
+    if (!result.user.displayName && result.user.email) {
+      const emailPrefix = result.user.email.split('@')[0];
+      const derivedName = emailPrefix
+        .split(/[._-]/)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ');
+      try {
+        await updateProfile(result.user, { displayName: derivedName });
+      } catch {}
+    }
     setLocalDemoSession(null);
+    notifySubscribers(result.user);
     return result.user;
   } catch (err: any) {
     console.error('Google Sign-in Error:', err);
