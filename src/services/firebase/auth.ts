@@ -2,6 +2,8 @@ import {
   getAuth,
   signInAnonymously,
   signInWithPopup,
+  signInWithCredential,
+  signInWithEmailAndPassword,
   GoogleAuthProvider,
   signOut,
   onAuthStateChanged,
@@ -9,6 +11,7 @@ import {
   User,
 } from 'firebase/auth';
 import { app } from './config';
+import { isCapacitorNative, nativeGoogleSignInIdToken, nativeSignOut } from '@/lib/capacitorBridge';
 
 // Unified user interface compatible with both live Firebase users and resilient offline/demo sessions
 export interface AuthUser {
@@ -94,7 +97,14 @@ export async function ensureAnonymousAuth(): Promise<AuthUser> {
  */
 export async function signInWithGoogle(): Promise<User> {
   try {
-    const result = await signInWithPopup(auth, googleProvider);
+    let result;
+    if (isCapacitorNative()) {
+      const idToken = await nativeGoogleSignInIdToken();
+      const credential = GoogleAuthProvider.credential(idToken);
+      result = await signInWithCredential(auth, credential);
+    } else {
+      result = await signInWithPopup(auth, googleProvider);
+    }
     // If displayName is missing, derive a clean display name from their Google email
     if (!result.user.displayName && result.user.email) {
       const emailPrefix = result.user.email.split('@')[0];
@@ -116,43 +126,37 @@ export async function signInWithGoogle(): Promise<User> {
 }
 
 /**
- * 1-Click Instant Demo Access for Hackathon Judges
- * Attempts Firebase Anonymous Auth first; if the Firebase project has not enabled
- * the Anonymous provider in the console yet (auth/configuration-not-found), it seamlessly
- * activates a resilient Hackathon Judge session so judges are NEVER blocked!
+ * Check if an email matches the configured judge email in VITE_JUDGE_EMAIL.
  */
-export async function signInAsJudgeDemo(): Promise<AuthUser> {
-  try {
-    let currentUser = auth.currentUser;
-    if (!currentUser) {
-      const cred = await signInAnonymously(auth);
-      currentUser = cred.user;
-    }
-    try {
-      await updateProfile(currentUser, {
-        displayName: 'Hackathon Judge (Demo)',
-      });
-    } catch {
-      // Non-fatal if profile update fails on anon
-    }
-    setLocalDemoSession(null);
-    return currentUser;
-  } catch (err: any) {
-    console.warn(
-      '[VeriWell Auth] Firebase backend anonymous auth not yet enabled in Console. Activating resilient Judge Demo session:',
-      err
-    );
-    const mockJudge: AuthUser = {
-      uid: 'judge-evaluator-' + (auth.currentUser?.uid || 'evaluator-session'),
-      displayName: 'Hackathon Judge (Demo)',
-      email: null,
-      photoURL: null,
-      isAnonymous: true,
-      emailVerified: false,
-    };
-    setLocalDemoSession(mockJudge);
-    return mockJudge;
+export function isAuthorizedJudgeEmail(email?: string | null): boolean {
+  const allowed = (import.meta.env.VITE_JUDGE_EMAIL || '').trim().toLowerCase();
+  if (!allowed || !email) return false;
+  return email.trim().toLowerCase() === allowed;
+}
+
+/**
+ * Authenticated Judge Sign-In using Firebase Email/Password Auth,
+ * restricted strictly to the single judge email configured in VITE_JUDGE_EMAIL.
+ */
+export async function signInAsJudge(email: string, password: string): Promise<User> {
+  const allowed = (import.meta.env.VITE_JUDGE_EMAIL || '').trim().toLowerCase();
+  if (!allowed) {
+    throw new Error('Judge Sign-In is not configured. Set VITE_JUDGE_EMAIL in .env.local.');
   }
+  const normalized = email.trim().toLowerCase();
+  if (!normalized || normalized !== allowed) {
+    throw new Error('Unauthorized email. Only the designated hackathon judge account can sign in here.');
+  }
+
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  if (!isAuthorizedJudgeEmail(cred.user.email)) {
+    await signOut(auth).catch(() => {});
+    throw new Error('Unauthorized judge account.');
+  }
+
+  setLocalDemoSession(null);
+  notifySubscribers(cred.user);
+  return cred.user;
 }
 
 /**
@@ -200,6 +204,9 @@ export async function signInAsGuestDemo(): Promise<AuthUser> {
 export async function signOutUser(): Promise<void> {
   setLocalDemoSession(null);
   try {
+    if (isCapacitorNative()) {
+      await nativeSignOut();
+    }
     await signOut(auth);
   } catch {}
   notifySubscribers(null);
