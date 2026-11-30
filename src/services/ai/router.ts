@@ -827,20 +827,137 @@ function generateFallbackClaimAnalysis(
   const rawSentences = text
     .split(/(?<=[.!?।])\s+|\n+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 8);
+    .filter((s) => s.length > 6);
   const claimStatements = (rawSentences.length > 0 ? rawSentences : [text.trim()]).slice(0, 2);
 
-  const stopWords = new Set(['that', 'this', 'with', 'from', 'your', 'have', 'will', 'they', 'been', 'were', 'what', 'when', 'only', 'also', 'more', 'than', 'into', 'some', 'about']);
+  const stopWords = new Set(['that', 'this', 'with', 'from', 'your', 'have', 'will', 'they', 'been', 'were', 'what', 'when', 'only', 'also', 'more', 'than', 'into', 'some', 'about', 'does', 'helps', 'good', 'very']);
 
   const scoreCard = (sentence: string, card: (typeof evidenceCorpus)[number]) => {
     const sLower = sentence.toLowerCase();
+    let score = 0;
+
+    // Strong boost for curated keywords and topic
+    for (const kw of card.keywords) {
+      if (sLower.includes(kw.toLowerCase())) score += 3;
+    }
+    if (sLower.includes(card.topic.toLowerCase())) score += 2;
+    if (card.topic === 'diabetes' && /sugar|glucose|insulin|metformin|a1c|शुगर|मधुमेह|डायबिटीज/.test(sLower)) score += 2;
+    if (card.topic === 'hypertension' && /\bbp\b|blood pressure|hypertension|ब्लड प्रेशर|बीपी|रक्तचाप/.test(sLower)) score += 2;
+
     const corpusText = `${card.title} ${card.paraphrase} ${card.scope} ${card.title_hi ?? ''} ${card.paraphrase_hi ?? ''}`.toLowerCase();
     const words = sLower.split(/[^a-z0-9\u0900-\u097f]+/i).filter((w) => w.length >= 3 && !stopWords.has(w));
-    let score = 0;
     for (const w of words) {
       if (corpusText.includes(w)) score += 1;
     }
     return score;
+  };
+
+  const getDomainGuidance = (statement: string, isDangerous: boolean) => {
+    const s = statement.toLowerCase();
+    const shortQuote = statement.slice(0, 85) + (statement.length > 85 ? '...' : '');
+
+    if (/cancer|tumor|chemo|कैंसर|ट्यूमर/.test(s)) {
+      return {
+        verdict: (isDangerous || /cure|kill|prevent|100%|treat|इलाज|खत्म/.test(s) ? 'contradicted' : 'misleading') as ClaimResult['verdict'],
+        rationale: isHindi
+          ? `"${shortQuote}" कैंसर के बारे में एक असत्यापित दावा है। कोई भी घरेलू नुस्खा या एकल खाद्य पदार्थ कैंसर को ठीक नहीं कर सकता; प्रमाणित ऑन्कोलॉजी उपचार (कीमोथेरेपी, सर्जरी, रेडिएशन) को रोकना जानलेवा हो सकता है।`
+          : `Regarding "${shortQuote}", no single food, herb, or home remedy cures cancer. Delaying or replacing proven oncology care (surgery, chemotherapy, radiation) significantly worsens survival outcomes.`,
+        caveat: isHindi
+          ? 'संतुलित आहार उपचार के दौरान शरीर को सहारा दे सकता है, लेकिन यह चिकित्सकीय इलाज का विकल्प नहीं है।'
+          : 'Supportive nutrition can help during treatment, but it cannot substitute for evidence-based oncology care.',
+        nextStep: isHindi
+          ? 'किसी भी सप्लीमेंट या आहार बदलाव से पहले अपने ऑन्कोलॉजिस्ट से सलाह लें।'
+          : 'Discuss any complementary diet or supplement with your oncologist before starting it.',
+      };
+    }
+
+    if (/weight|fat|belly|slim|detox|cleanse|toxin|मोटापा|वजन|डिटॉक्स|चर्बी/.test(s)) {
+      return {
+        verdict: (/melt|overnight|days|100%|detox|cleanse|गला|रातोंरात/.test(s) ? 'misleading' : 'insufficient_evidence') as ClaimResult['verdict'],
+        rationale: isHindi
+          ? `"${shortQuote}" वजन घटाने या डिटॉक्स का दावा करता है। आपका लिवर और किडनी प्राकृतिक रूप से शरीर को डिटॉक्स करते हैं—कोई भी पेय रातोंरात चर्बी नहीं गला सकता; टिकाऊ वजन प्रबंधन कैलोरी संतुलन और गतिविधि पर निर्भर करता है।`
+          : `For "${shortQuote}", your liver and kidneys naturally detoxify the body—no drink or remedy melts fat overnight. Sustainable weight management depends on overall nutrition, sleep, and physical activity.`,
+        caveat: isHindi
+          ? 'कुछ पेय (जैसे नींबू पानी या ग्रीन टी) हाइड्रेशन में मदद करते हैं, लेकिन वे जादुई फैट बर्नर नहीं हैं।'
+          : 'Hydrating drinks can support healthy habits, but they do not directly burn body fat on their own.',
+        nextStep: isHindi
+          ? 'सुरक्षित और वैज्ञानिक वजन योजना के लिए डॉक्टर या डाइटीशियन से बात करें।'
+          : 'Ask a clinician or registered dietitian for an evidence-based nutrition plan tailored to your metabolism.',
+      };
+    }
+
+    if (/heart|cholesterol|stroke|artery|clot|दिल|हृदय|कोलेस्ट्रॉल|हार्ट/.test(s)) {
+      return {
+        verdict: (isDangerous ? 'contradicted' : 'misleading') as ClaimResult['verdict'],
+        rationale: isHindi
+          ? `"${shortQuote}" हृदय स्वास्थ्य से जुड़ा दावा है। कोलेस्ट्रॉल या हृदय रोग को केवल एक घरेलू उपाय से ठीक नहीं किया जा सकता; निर्धारित दवाएं बंद करने से हार्ट अटैक या स्ट्रोक का खतरा बढ़ सकता है।`
+          : `Concerning "${shortQuote}", cardiovascular risk and cholesterol cannot be safely managed by a single home remedy alone. Stopping prescribed heart or statin medications increases heart attack and stroke risk.`,
+        caveat: isHindi
+          ? 'हृदय-स्वस्थ आहार (कम सैचुरेटेड फैट, अधिक फाइबर) दवाओं के साथ मिलकर काम करता है, उनकी जगह नहीं लेता।'
+          : 'Heart-healthy foods complement prescribed therapies rather than replacing them.',
+        nextStep: isHindi
+          ? 'अपने लिपिड प्रोफाइल और दवा की खुराक के बारे में अपने कार्डियोलॉजिस्ट या डॉक्टर से पूछें।'
+          : 'Review your lipid panel and blood pressure targets with your doctor before altering any heart medication.',
+      };
+    }
+
+    if (/immunity|immune|vitamin|cold|flu|cough|fever|viral|covid|बुखार|जुकाम|खांसी|इम्यूनिटी|विटामिन/.test(s)) {
+      return {
+        verdict: (/prevent|cure|guarantee|100%|बचाव|जड़ से/.test(s) ? 'misleading' : 'insufficient_evidence') as ClaimResult['verdict'],
+        rationale: isHindi
+          ? `"${shortQuote}" इम्यूनिटी या वायरल संक्रमण से जुड़ा है। विटामिन और गर्म तरल पदार्थ लक्षणों में आराम दे सकते हैं, लेकिन वे वायरल संक्रमण को पूरी तरह रोक या रातोंरात ठीक नहीं कर सकते।`
+          : `Regarding "${shortQuote}", while fluids and adequate vitamins support normal immune function, no single home remedy can guarantee prevention or an instant cure for viral infections.`,
+        caveat: isHindi
+          ? 'विटामिन की उच्च खुराक (मेगाडोज़) बिना जांच के लेने से साइड इफेक्ट हो सकते हैं।'
+          : 'High-dose supplements taken without a diagnosed deficiency can cause side effects or drug interactions.',
+        nextStep: isHindi
+          ? 'यदि तेज बुखार, सांस लेने में तकलीफ या लगातार लक्षण हैं, तो डॉक्टर से जांच कराएं।'
+          : 'Seek medical evaluation if fever persists, symptoms worsen, or you have underlying health conditions.',
+      };
+    }
+
+    if (/antibiotic|infection|bacteria|एंटीबायोटिक|संक्रमण/.test(s)) {
+      return {
+        verdict: 'misleading' as ClaimResult['verdict'],
+        rationale: isHindi
+          ? `"${shortQuote}" संक्रमण या एंटीबायोटिक उपयोग से संबंधित है। वायरल संक्रमण पर एंटीबायोटिक्स काम नहीं करतीं और बिना डॉक्टर के इन्हें लेना या कोर्स अधूरा छोड़ना एंटीबायोटिक रेजिस्टेंस बढ़ाता है।`
+          : `Regarding "${shortQuote}", antibiotics only treat bacterial infections—not viruses—and taking them without a prescription or stopping early drives dangerous antibiotic resistance.`,
+        caveat: isHindi
+          ? 'केवल डॉक्टर द्वारा निर्धारित पूरा कोर्स ही सुरक्षित और प्रभावी होता है।'
+          : 'Only take antibiotics prescribed for your specific infection and complete the full course.',
+        nextStep: isHindi
+          ? 'संक्रमण के सही कारण की जांच और उपचार के लिए चिकित्सक से परामर्श लें।'
+          : 'Consult a clinician to confirm whether an infection is bacterial or viral before taking medication.',
+      };
+    }
+
+    if (/water|lemon|honey|turmeric|garlic|ginger|apple cider|vinegar|tea|पानी|नींबू|शहद|हल्दी|लहसुन|अदरक/.test(s)) {
+      return {
+        verdict: (isDangerous ? 'contradicted' : 'misleading') as ClaimResult['verdict'],
+        rationale: isHindi
+          ? `"${shortQuote}" एक सामान्य खाद्य या घरेलू उपाय का दावा है। नींबू, हल्दी, शहद या लहसुन जैसे खाद्य पदार्थ संतुलित आहार का हिस्सा हो सकते हैं, लेकिन किसी गंभीर बीमारी को ठीक करने के इनके बड़े दावे वैज्ञानिक रूप से सिद्ध नहीं हैं।`
+          : `Regarding "${shortQuote}", culinary ingredients like lemon, turmeric, honey, garlic, or vinegar can be part of a balanced diet, but broad claims that they cure chronic diseases lack clinical trial proof.`,
+        caveat: isHindi
+          ? '1 वर्ष से कम उम्र के शिशुओं को शहद कभी न दें; और कुछ जड़ी-बूटियाँ दवाओं के साथ प्रतिक्रिया कर सकती हैं।'
+          : 'Note safety limits (e.g., never give honey to infants under 1 year; concentrated herbs can interact with blood thinners or diabetes drugs).',
+        nextStep: isHindi
+          ? 'यदि आप इसे किसी बीमारी के इलाज के रूप में उपयोग करना चाहते हैं, तो पहले अपने डॉक्टर से पूछें।'
+          : 'Confirm with your doctor that concentrated remedies will not interact with your current prescriptions.',
+      };
+    }
+
+    return {
+      verdict: (isDangerous ? 'contradicted' : /cure|miracle|100%|guarantee|secret|जड़ से|गारंटी/.test(s) ? 'misleading' : 'insufficient_evidence') as ClaimResult['verdict'],
+      rationale: isHindi
+        ? `"${shortQuote}" के लिए हमारे ऑफलाइन मेडिकल साक्ष्य कोष में कोई प्रमाणित क्लिनिकल पुष्टि नहीं मिली। सोशल मीडिया पर बिना प्रमाण वाले ऐसे दावों के आधार पर इलाज बदलना जोखिम भरा हो सकता है।`
+        : `The claim "${shortQuote}" is not backed by verified clinical guidelines in our offline WHO/NIDDK database. Social-media health claims without peer-reviewed evidence should not guide treatment decisions.`,
+      caveat: isHindi
+        ? 'यह ऑन-डिवाइस प्रारंभिक जाँच (0 KB डेटा) है; सटीक निदान के लिए क्लिनिकल परीक्षण आवश्यक है।'
+        : 'This is an offline on-device screening (0 KB cloud egress); full diagnostic evaluation requires a clinician.',
+      nextStep: isHindi
+        ? 'कोई भी दवा, सप्लीमेंट या उपचार शुरू या बंद करने से पहले अपने डॉक्टर से इस दावे की पुष्टि करें।'
+        : 'Verify this specific claim with your healthcare provider before starting or stopping any treatment.',
+    };
   };
 
   const claims = claimStatements.map((statement, idx) => {
@@ -859,34 +976,42 @@ function generateFallbackClaimAnalysis(
     const hasMatch = best && best.score >= 2;
     const matchedCard = hasMatch ? best.card : null;
 
-    const verdict: ClaimResult['verdict'] = isDangerous && matchedCard
-      ? 'contradicted'
-      : isDangerous || /cure|detox|magic|secret|remedy|नुस्खा|इलाज/.test(sLower)
-      ? 'misleading'
-      : matchedCard
-      ? 'misleading'
-      : 'insufficient_evidence';
+    if (matchedCard) {
+      const verdict: ClaimResult['verdict'] = isDangerous
+        ? 'contradicted'
+        : 'misleading';
 
-    const cardOrg = matchedCard
-      ? isHindi && matchedCard.organization_hi
+      const cardOrg = isHindi && matchedCard.organization_hi
         ? matchedCard.organization_hi
-        : matchedCard.organization
-      : 'WHO / NIDDK';
+        : matchedCard.organization;
 
-    const cardSummary = matchedCard
-      ? isHindi && matchedCard.paraphrase_hi
+      const cardSummary = isHindi && matchedCard.paraphrase_hi
         ? matchedCard.paraphrase_hi
-        : matchedCard.paraphrase
-      : '';
+        : matchedCard.paraphrase;
 
-    const rationale = matchedCard
-      ? isHindi
-        ? `आपके दावे ("${statement.slice(0, 70)}") के संदर्भ में ${cardOrg} के दिशानिर्देश बताते हैं: ${cardSummary}`
-        : `Regarding your claim ("${statement.slice(0, 80)}${statement.length > 80 ? '...' : ''}"), ${cardOrg} guidelines state: ${cardSummary}`
-      : isHindi
-      ? `हमारे स्थानीय ऑफलाइन मेडिकल डेटाबेस में "${statement.slice(0, 70)}" की पुष्टि करने वाला कोई प्रत्यक्ष WHO/NIDDK प्रमाण नहीं मिला। इसे बिना डॉक्टर की सलाह के सच न मानें।`
-      : `Our local offline WHO/NIDDK corpus has no clinical evidence supporting "${statement.slice(0, 80)}${statement.length > 80 ? '...' : ''}". Treat unverified health claims cautiously until confirmed by a clinician.`;
+      return {
+        id: cid,
+        text: statement.length > 140 ? statement.slice(0, 140) + '...' : statement,
+        excerpt: statement.slice(0, 140),
+        safetyFlag: isDangerous,
+        result: {
+          claimId: cid,
+          verdict,
+          rationale: isHindi
+            ? `आपके दावे ("${statement.slice(0, 70)}") के संदर्भ में ${cardOrg} के दिशानिर्देश बताते हैं: ${cardSummary}`
+            : `Regarding your claim ("${statement.slice(0, 80)}${statement.length > 80 ? '...' : ''}"), ${cardOrg} guidelines state: ${cardSummary}`,
+          evidenceIds: [matchedCard.id],
+          caveat: isHindi
+            ? 'यह विश्लेषण 100% ऑफलाइन (ऑन-डिवाइस) किया गया है; व्यक्तिगत इलाज के लिए डॉक्टर की सलाह आवश्यक है।'
+            : 'This evaluation ran 100% locally on-device; individual medical decisions require a licensed clinician.',
+          nextStep: isHindi
+            ? 'कोई भी दवा या आहार बदलने से पहले अपने डॉक्टर से इस दावे की पुष्टि करें।'
+            : 'Check this specific claim with your doctor before changing any medication or diet.',
+        },
+      };
+    }
 
+    const domain = getDomainGuidance(statement, isDangerous);
     return {
       id: cid,
       text: statement.length > 140 ? statement.slice(0, 140) + '...' : statement,
@@ -894,22 +1019,18 @@ function generateFallbackClaimAnalysis(
       safetyFlag: isDangerous,
       result: {
         claimId: cid,
-        verdict,
-        rationale,
-        evidenceIds: matchedCard ? [matchedCard.id] : [],
-        caveat: isHindi
-          ? 'यह विश्लेषण 100% ऑफलाइन (ऑन-डिवाइस) किया गया है; व्यक्तिगत इलाज के लिए डॉक्टर की सलाह आवश्यक है।'
-          : 'This evaluation ran 100% locally on-device; individual medical decisions require a licensed clinician.',
-        nextStep: isHindi
-          ? 'कोई भी दवा या आहार बदलने से पहले अपने डॉक्टर से इस दावे की पुष्टि करें।'
-          : 'Check this specific claim with your doctor before changing any medication or diet.',
+        verdict: domain.verdict,
+        rationale: domain.rationale,
+        evidenceIds: [],
+        caveat: domain.caveat,
+        nextStep: domain.nextStep,
       },
     };
   });
 
   const overallSummary = isHindi
     ? `ऑन-डिवाइस स्थानीय विश्लेषण पूरा हुआ (${claims.length} दावा जाँचा गया, 0 KB क्लाउड डेटा)।`
-    : `Completed local on-device verification for ${claims.length} claim${claims.length > 1 ? 's' : ''} against the offline WHO/NIDDK corpus (0 KB cloud egress).`;
+    : `Completed local on-device verification for ${claims.length} claim${claims.length > 1 ? 's' : ''} (0 KB cloud egress).`;
 
   return { claims, overallSummary };
 }
