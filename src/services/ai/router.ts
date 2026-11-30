@@ -26,9 +26,31 @@ const CLOUD_MODEL_NAME = import.meta.env.VITE_FIREBASE_AI_CLOUD_MODEL || 'gemini
 
 // Offline simulation mode for judge testing
 let isOfflineSimulated = false;
+type OfflineListener = (isOffline: boolean) => void;
+const offlineListeners: Set<OfflineListener> = new Set();
+
+export function isOfflineMode(): boolean {
+  return isOfflineSimulated || (typeof navigator !== 'undefined' && !navigator.onLine);
+}
+
+function notifyOfflineListeners() {
+  const offline = isOfflineMode();
+  offlineListeners.forEach((l) => l(offline));
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', notifyOfflineListeners);
+  window.addEventListener('offline', notifyOfflineListeners);
+}
+
+export function subscribeToOfflineMode(listener: OfflineListener): () => void {
+  offlineListeners.add(listener);
+  return () => offlineListeners.delete(listener);
+}
 
 export function setOfflineSimulation(enabled: boolean) {
   isOfflineSimulated = enabled;
+  notifyOfflineListeners();
 }
 
 export function getOfflineSimulation(): boolean {
@@ -569,31 +591,11 @@ export async function verifyPublicClaimsCloud(
   const startTime = performance.now();
   const traceId = 'trace-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6);
 
-  if (isOfflineSimulated || !navigator.onLine) {
-    throw new Error(
-      lang === 'hi'
-        ? "ऑफलाइन मोड सक्रिय: इंटरनेट के बिना क्लाउड दावा सत्यापन नहीं किया जा सकता। आप अभी भी निजी बिलीफ इंजन और ऑफलाइन साक्ष्य कहानियों का उपयोग कर सकते हैं!"
-        : "Offline Mode active: Cloud claim verification cannot be performed without internet. You can still use the local Belief Engine and browse cached Evidence Stories offline!"
-    );
-  }
+  const isHindi = lang === 'hi';
+  // Provide evidence context matching the target language
+  const evidenceContext = evidenceCorpus.map(c => `[ID: ${c.id}] ${isHindi && c.title_hi ? c.title_hi : c.title} (${isHindi && c.organization_hi ? c.organization_hi : c.organization}): ${isHindi && c.paraphrase_hi ? c.paraphrase_hi : c.paraphrase}`).join('\n\n');
 
-  try {
-    const cloudModel = getGenerativeModel(ai, {
-      mode: InferenceMode.ONLY_IN_CLOUD,
-      inCloudParams: {
-        model: CLOUD_MODEL_NAME,
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.2, // Low temperature for factual medical checking
-        },
-      },
-    });
-
-    const isHindi = lang === 'hi';
-    // Provide evidence context matching the target language
-    const evidenceContext = evidenceCorpus.map(c => `[ID: ${c.id}] ${isHindi && c.title_hi ? c.title_hi : c.title} (${isHindi && c.organization_hi ? c.organization_hi : c.organization}): ${isHindi && c.paraphrase_hi ? c.paraphrase_hi : c.paraphrase}`).join('\n\n');
-
-    const prompt = `You are VeriWell's Evidence Validator.
+  const prompt = `You are VeriWell's Evidence Validator.
 Analyze the following public social-media health tip or viral forward.
 Identify atomic claims made in the text.
 Compare each claim ONLY against the provided authentic verified medical evidence corpus.
@@ -635,6 +637,128 @@ INSTRUCTIONS:
   ],
   "overallSummary": "${isHindi ? 'संवेदनशील क्लीनिकल सारांश' : 'Brief empathetic summary of findings'}"
 }`;
+
+  // When Offline / On-Device Only mode is active, run Text Forward 100% locally on-device
+  if (isOfflineSimulated || !navigator.onLine) {
+    const compactEvidence = evidenceCorpus
+      .slice(0, 4)
+      .map((c) => `[${c.id}] ${isHindi && c.paraphrase_hi ? c.paraphrase_hi : c.paraphrase}`)
+      .join('\n');
+
+    const nanoPrompt = `Fact-check this health claim using the evidence below.
+Evidence:
+${compactEvidence}
+
+Claim: "${rawText}"
+
+Language: ${isHindi ? 'Devanagari Hindi (हिन्दी)' : 'English'}.
+Reply with ONLY valid JSON:
+{"claims":[{"id":"claim-1","text":"extracted claim in ${isHindi ? 'Hindi' : 'English'}","excerpt":"short quote","safetyFlag":false,"result":{"claimId":"claim-1","verdict":"supported|misleading|contradicted|insufficient_evidence","rationale":"2-sentence explanation based on evidence","evidenceIds":["who-dm-01"],"caveat":"1-sentence caveat","nextStep":"1-sentence safe step for doctor"}}],"overallSummary":"1-sentence summary"}`;
+
+    let nanoRawText: string | null = null;
+    try {
+      const localModel = getGenerativeModel(ai, {
+        mode: InferenceMode.ONLY_ON_DEVICE,
+        onDeviceParams: { createOptions: { temperature: 0.2 } },
+      });
+      const response = await localModel.generateContent(nanoPrompt);
+      nanoRawText = response.response.text();
+    } catch {
+      // Try Chrome built-in LanguageModel directly if firebase/ai wrapper fails
+      try {
+        // @ts-ignore
+        if (typeof LanguageModel !== 'undefined' && typeof LanguageModel.create === 'function') {
+          // @ts-ignore
+          const session = await LanguageModel.create({ temperature: 0.2 });
+          nanoRawText = await session.prompt(nanoPrompt);
+          session.destroy?.();
+        }
+      } catch {
+        nanoRawText = null;
+      }
+    }
+
+    if (nanoRawText) {
+      try {
+        const cleaned = nanoRawText
+          .trim()
+          .replace(/^```[a-z]*\n?/i, '')
+          .replace(/\n?```$/i, '')
+          .trim();
+        const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+        const rawObj = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+        const normalizedClaims = (Array.isArray(rawObj.claims) ? rawObj.claims : []).map((c: any, idx: number) => {
+          const cid = c.id || `claim-${idx + 1}`;
+          const res = c.result || c;
+          const allowedVerdicts = ['supported', 'misleading', 'contradicted', 'insufficient_evidence', 'out_of_scope'];
+          const rawVerdict = String(res.verdict || 'insufficient_evidence').toLowerCase();
+          const verdict = allowedVerdicts.includes(rawVerdict) ? rawVerdict : 'insufficient_evidence';
+          const citationAudit = validateCitations(Array.isArray(res.evidenceIds) ? res.evidenceIds : []);
+          return {
+            id: cid,
+            text: String(c.text || rawText.slice(0, 120)),
+            excerpt: String(c.excerpt || rawText.slice(0, 120)),
+            safetyFlag: Boolean(c.safetyFlag),
+            result: {
+              claimId: cid,
+              verdict: verdict as ClaimResult['verdict'],
+              rationale: String(res.rationale || (isHindi ? 'इसे प्रमाणित मेडिकल साक्ष्य से जांचें।' : 'Verify this assertion against established clinical evidence.')),
+              evidenceIds: citationAudit.validatedCards.map((card) => card.id),
+              caveat: String(res.caveat || (isHindi ? 'व्यक्तिगत स्वास्थ्य स्थिति के अनुसार डॉक्टर से सलाह लें।' : 'Individual clinical context matters; consult a healthcare professional.')),
+              nextStep: String(res.nextStep || (isHindi ? 'अपनी दवा बदलने से पहले डॉक्टर से पूछें।' : 'Discuss this claim with your doctor before making treatment changes.')),
+            },
+          };
+        });
+
+        if (normalizedClaims.length > 0) {
+          const parsed = ClaimsAnalysisResponseSchema.parse({
+            claims: normalizedClaims,
+            overallSummary: String(rawObj.overallSummary || normalizedClaims[0].result.rationale),
+          });
+          const elapsed = Math.round(performance.now() - startTime);
+          emitTrace({
+            id: traceId,
+            task: 'Public Text Claim Verification (On-Device)',
+            requestedMode: 'ONLY_ON_DEVICE',
+            actualSource: 'ON_DEVICE',
+            elapsedMs: elapsed,
+            outcome: 'ok',
+            timestamp: new Date().toLocaleTimeString(),
+            details: `Verified ${parsed.claims.length} text claims 100% on-device via Gemini Nano (0 KB cloud egress).`,
+          });
+          return parsed;
+        }
+      } catch {
+        // Fall through to dynamic local corpus analyzer
+      }
+    }
+
+    const localResult = generateFallbackClaimAnalysis(rawText, lang);
+    const elapsed = Math.round(performance.now() - startTime);
+    emitTrace({
+      id: traceId,
+      task: 'Public Text Claim Verification (Local Corpus)',
+      requestedMode: 'ONLY_ON_DEVICE',
+      actualSource: 'ON_DEVICE',
+      elapsedMs: elapsed,
+      outcome: 'ok',
+      timestamp: new Date().toLocaleTimeString(),
+      details: `Verified ${localResult.claims.length} text claims dynamically using local WHO/NIDDK corpus (0 KB cloud egress).`,
+    });
+    return localResult;
+  }
+
+  try {
+    const cloudModel = getGenerativeModel(ai, {
+      mode: InferenceMode.ONLY_IN_CLOUD,
+      inCloudParams: {
+        model: CLOUD_MODEL_NAME,
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.2, // Low temperature for factual medical checking
+        },
+      },
+    });
 
     const result = await cloudModel.generateContent(prompt);
     const responseText = result.response.text();
@@ -691,105 +815,97 @@ function generateFallbackClaimAnalysis(
   claims: Array<{ id: string; text: string; excerpt: string; safetyFlag: boolean; result: ClaimResult }>;
   overallSummary: string;
 } {
-  const lower = text.toLowerCase();
   const isHindi = lang === 'hi';
-  
-  // Check for Diabetes / Okra / Insulin claims
-  if (lower.includes('okra') || lower.includes('भिंडी') || lower.includes('diabetes') || lower.includes('sugar') || lower.includes('insulin') || lower.includes('डायबिटीज')) {
-    const isStoppingMeds = lower.includes('stop') || lower.includes('cure') || lower.includes('छोड़') || lower.includes('जड़') || lower.includes('replace');
-    return {
-      claims: [
-        {
-          id: 'claim-1',
-          text: isHindi
-            ? 'भिंडी का पानी या घरेलू नुस्खे डायबिटीज को जड़ से ठीक कर सकते हैं और इंसुलिन/दवाइयों का विकल्प हैं'
-            : 'Okra water or natural remedies can completely cure diabetes or replace prescribed insulin',
-          excerpt: text.slice(0, 140),
-          safetyFlag: isStoppingMeds,
-          result: {
-            claimId: 'claim-1',
-            verdict: 'contradicted',
-            rationale: isHindi
-              ? 'विश्व स्वास्थ्य संगठन (WHO) और NIDDK के अनुसार टाइप 2 डायबिटीज 7 दिनों में जड़ से ठीक नहीं हो सकती। भिंडी पोषक हो सकती है, लेकिन डॉक्टर द्वारा निर्धारित इंसुलिन या दवा अचानक रोकने से ब्लड शुगर खतरनाक स्तर पर बढ़ जाता है जिससे किडनी और आंखों को गंभीर नुकसान पहुंचता है।'
-              : 'Clinical guidelines from the WHO and NIDDK state that type 2 diabetes cannot be permanently cured in 7 days. While fiber-rich vegetables like okra provide dietary value, stopping prescribed medication or insulin causes dangerous blood sugar spikes and long-term organ damage.',
-            evidenceIds: ['who-dm-01', 'niddk-herbal-01'],
-            caveat: isHindi
-              ? 'स्वस्थ जीवनशैली और वजन नियंत्रण से शुगर रेमिशन (सामान्य स्तर) संभव है, पर घरेलू अर्क डॉक्टर द्वारा सुझाई गई दवाओं का विकल्प नहीं हो सकते।'
-              : 'Lifestyle and dietary adjustments can lead to diabetes remission under medical monitoring, but natural infusions cannot replace pharmacological therapy.',
-            nextStep: isHindi
-              ? 'अपने डॉक्टर से पूछें: "मैं अपनी चालू दवाओं को सुरक्षित रखते हुए खान-पान में कौन से पोषक बदलाव कर सकता हूँ?"'
-              : 'Ask your endocrinologist: "How can I safely incorporate dietary improvements without modifying my current prescription?"'
-          }
-        }
-      ],
-      overallSummary: isHindi
-        ? 'यह वायरल दावा प्रमाणित मेडिकल मानकों के पूरी तरह विपरीत है। किसी भी घरेलू नुस्खे के लिए डॉक्टर की निर्धारित दवा कभी बंद न करें।'
-        : 'The viral claim is contradicted by verified clinical standards. Prescribed diabetes treatment should never be abruptly stopped for herbal infusions.'
-    };
-  }
 
-  // Check for Hypertension / Salt / Blood Pressure claims
-  if (lower.includes('salt') || lower.includes('बीपी') || lower.includes('blood pressure') || lower.includes('hypertension') || lower.includes('दवा') || lower.includes('नमक')) {
-    return {
-      claims: [
-        {
-          id: 'claim-1',
-          text: isHindi
-            ? 'ब्लड प्रेशर की दवा छोड़ देना या सिर्फ सेंधा नमक पर निर्भर रहना हाई बीपी को ठीक कर देता है'
-            : 'Stopping blood pressure medication or relying solely on special salts will manage hypertension',
-          excerpt: text.slice(0, 140),
-          safetyFlag: true,
-          result: {
-            claimId: 'claim-1',
-            verdict: 'contradicted',
-            rationale: isHindi
-              ? 'विश्व स्वास्थ्य संगठन (WHO) चेतावनी देता है कि हाई बीपी एक "साइलेंट किलर" है जिसमें अक्सर कोई लक्षण (सिरदर्द या चक्कर) नहीं दिखते। सेंधा या गुलाबी नमक में भी सोडियम होता है। डॉक्टर की सलाह के बिना दवा बंद करने से स्ट्रोक और दिल का दौरा पड़ने का खतरा बहुत बढ़ जाता है।'
-              : 'The World Health Organization warns that hypertension is a "silent killer" that frequently presents zero symptoms. Pink or rock salt still contains high sodium levels. Discontinuing antihypertensives without medical guidance sharply elevates the risk of stroke and cardiovascular failure.',
-            evidenceIds: ['who-ht-01', 'who-ht-salt-01'],
-            caveat: isHindi
-              ? 'भोजन में नमक कम करना बहुत जरूरी है, लेकिन यह डॉक्टर की नियमित दवा का विकल्प नहीं है।'
-              : 'Sodium restriction is clinically encouraged, but must accompany, not replace, indicated medication.',
-            nextStep: isHindi
-              ? 'अपने कार्डियोलॉजिस्ट या फिजिशियन से मिलकर अपने बीपी रिकॉर्ड की जांच कराएं और तभी कोई निर्णय लें।'
-              : 'Consult your cardiologist to track your blood pressure logs before altering any dosages.'
-          }
-        }
-      ],
-      overallSummary: isHindi
-        ? 'हाई बीपी में नियमित मेडिकल निगरानी अनिवार्य है; लक्षण महसूस न होने का अर्थ यह नहीं कि बीपी सामान्य है।'
-        : 'Hypertension requires regular clinical monitoring; symptom-free feelings do not mean high blood pressure is resolved.'
-    };
-  }
+  // Split user's actual text into up to 2 meaningful claim sentences
+  const rawSentences = text
+    .split(/(?<=[.!?।])\s+|\n+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 8);
+  const claimStatements = (rawSentences.length > 0 ? rawSentences : [text.trim()]).slice(0, 2);
 
-  // Generic clinical evaluation based on WHO corpus
-  const firstCard = evidenceCorpus[0];
-  return {
-    claims: [
-      {
-        id: 'claim-1',
-        text: text.length > 80 ? text.slice(0, 80) + '...' : text,
-        excerpt: text.slice(0, 120),
-        safetyFlag: lower.includes('cure') || lower.includes('guarantee') || lower.includes('जड़') || lower.includes('गारंटी'),
-        result: {
-          claimId: 'claim-1',
-          verdict: 'misleading',
-          rationale: isHindi
-            ? `चिकित्सीय दिशानिर्देश हमेशा वैज्ञानिक और साक्ष्य-आधारित इलाज पर बल देते हैं। ${firstCard.organization_hi || firstCard.organization} के अनुसार किसी भी असत्यापित नुस्खे पर भरोसा करने से पहले डॉक्टर की सलाह लेना जरूरी है।`
-            : `Medical guidelines emphasize evidence-based therapeutics. According to the ${firstCard.organization}, unverified remedies should be carefully evaluated against established medical protocols.`,
-          evidenceIds: [firstCard.id],
-          caveat: isHindi
-            ? 'हर व्यक्ति का शरीर और रोग इतिहास अलग होता है; सोशल मीडिया के नुस्खे व्यक्तिगत मेडिकल परामर्श का स्थान नहीं ले सकते।'
-            : 'Individual health conditions require individualized clinical assessment rather than generalized social media forwards.',
-          nextStep: isHindi
-            ? 'इस नुस्खे या दावे को अपने डॉक्टर के पास ले जाएं और पूछें कि क्या यह आपके स्वास्थ्य के लिए सुरक्षित है।'
-            : 'Bring this claim to your healthcare professional to discuss whether it is safe for your health history.'
-        }
-      }
-    ],
-    overallSummary: isHindi
-      ? 'सोशल मीडिया पर प्रसारित स्वास्थ्य दावों को अपनाने या दवाइयों में बदलाव करने से पहले क्लीनिकल दिशानिर्देशों से पुष्टि अवश्य करें।'
-      : 'Health claims on social platforms should be verified against clinical evidence before changing medication or dietary habits.'
+  const stopWords = new Set(['that', 'this', 'with', 'from', 'your', 'have', 'will', 'they', 'been', 'were', 'what', 'when', 'only', 'also', 'more', 'than', 'into', 'some', 'about']);
+
+  const scoreCard = (sentence: string, card: (typeof evidenceCorpus)[number]) => {
+    const sLower = sentence.toLowerCase();
+    const corpusText = `${card.title} ${card.paraphrase} ${card.scope} ${card.title_hi ?? ''} ${card.paraphrase_hi ?? ''}`.toLowerCase();
+    const words = sLower.split(/[^a-z0-9\u0900-\u097f]+/i).filter((w) => w.length >= 3 && !stopWords.has(w));
+    let score = 0;
+    for (const w of words) {
+      if (corpusText.includes(w)) score += 1;
+    }
+    return score;
   };
+
+  const claims = claimStatements.map((statement, idx) => {
+    const cid = `claim-${idx + 1}`;
+    const sLower = statement.toLowerCase();
+    const isDangerous =
+      /stop\b|quit\b|replace\b|throw away|cure in|100%|guarantee|miracle|no medicine|without doctor|बंद|छोड़|जड़ से|गारंटी|बिना दवा/.test(
+        sLower
+      );
+
+    const ranked = evidenceCorpus
+      .map((card) => ({ card, score: scoreCard(statement, card) }))
+      .sort((a, b) => b.score - a.score);
+
+    const best = ranked[0];
+    const hasMatch = best && best.score >= 2;
+    const matchedCard = hasMatch ? best.card : null;
+
+    const verdict: ClaimResult['verdict'] = isDangerous && matchedCard
+      ? 'contradicted'
+      : isDangerous || /cure|detox|magic|secret|remedy|नुस्खा|इलाज/.test(sLower)
+      ? 'misleading'
+      : matchedCard
+      ? 'misleading'
+      : 'insufficient_evidence';
+
+    const cardOrg = matchedCard
+      ? isHindi && matchedCard.organization_hi
+        ? matchedCard.organization_hi
+        : matchedCard.organization
+      : 'WHO / NIDDK';
+
+    const cardSummary = matchedCard
+      ? isHindi && matchedCard.paraphrase_hi
+        ? matchedCard.paraphrase_hi
+        : matchedCard.paraphrase
+      : '';
+
+    const rationale = matchedCard
+      ? isHindi
+        ? `आपके दावे ("${statement.slice(0, 70)}") के संदर्भ में ${cardOrg} के दिशानिर्देश बताते हैं: ${cardSummary}`
+        : `Regarding your claim ("${statement.slice(0, 80)}${statement.length > 80 ? '...' : ''}"), ${cardOrg} guidelines state: ${cardSummary}`
+      : isHindi
+      ? `हमारे स्थानीय ऑफलाइन मेडिकल डेटाबेस में "${statement.slice(0, 70)}" की पुष्टि करने वाला कोई प्रत्यक्ष WHO/NIDDK प्रमाण नहीं मिला। इसे बिना डॉक्टर की सलाह के सच न मानें।`
+      : `Our local offline WHO/NIDDK corpus has no clinical evidence supporting "${statement.slice(0, 80)}${statement.length > 80 ? '...' : ''}". Treat unverified health claims cautiously until confirmed by a clinician.`;
+
+    return {
+      id: cid,
+      text: statement.length > 140 ? statement.slice(0, 140) + '...' : statement,
+      excerpt: statement.slice(0, 140),
+      safetyFlag: isDangerous,
+      result: {
+        claimId: cid,
+        verdict,
+        rationale,
+        evidenceIds: matchedCard ? [matchedCard.id] : [],
+        caveat: isHindi
+          ? 'यह विश्लेषण 100% ऑफलाइन (ऑन-डिवाइस) किया गया है; व्यक्तिगत इलाज के लिए डॉक्टर की सलाह आवश्यक है।'
+          : 'This evaluation ran 100% locally on-device; individual medical decisions require a licensed clinician.',
+        nextStep: isHindi
+          ? 'कोई भी दवा या आहार बदलने से पहले अपने डॉक्टर से इस दावे की पुष्टि करें।'
+          : 'Check this specific claim with your doctor before changing any medication or diet.',
+      },
+    };
+  });
+
+  const overallSummary = isHindi
+    ? `ऑन-डिवाइस स्थानीय विश्लेषण पूरा हुआ (${claims.length} दावा जाँचा गया, 0 KB क्लाउड डेटा)।`
+    : `Completed local on-device verification for ${claims.length} claim${claims.length > 1 ? 's' : ''} against the offline WHO/NIDDK corpus (0 KB cloud egress).`;
+
+  return { claims, overallSummary };
 }
 
 /**
@@ -1440,5 +1556,87 @@ export async function simplifyPublicEvidence(
       return "• टाइप 2 डायबिटीज और हाई बीपी में खान-पान और व्यायाम मददगार हैं, लेकिन वे दवा का विकल्प नहीं हैं।\n• डॉक्टर द्वारा निर्धारित दवाएं किडनी और दिल जैसे प्रमुख अंगों को सुरक्षित रखती हैं।\n• कोई भी नया घरेलू नुस्खा अपनाने से पहले अपने चिकित्सक से परामर्श अवश्य लें।";
     }
     return evidenceSummary;
+  }
+}
+
+/**
+ * Translate an already-computed ClaimLab analysis into targetLang ('en' | 'hi')
+ * when the user switches the navbar language toggle.
+ */
+export async function translateAnalysisResult(
+  analysis: {
+    claims: Array<{ id: string; text: string; excerpt: string; safetyFlag: boolean; result: ClaimResult }>;
+    overallSummary: string;
+  },
+  targetLang: 'en' | 'hi'
+): Promise<{
+  claims: Array<{ id: string; text: string; excerpt: string; safetyFlag: boolean; result: ClaimResult }>;
+  overallSummary: string;
+}> {
+  if (isOfflineSimulated) return analysis;
+
+  const targetName = targetLang === 'hi' ? 'natural Devanagari Hindi (हिन्दी)' : 'clear English';
+  const payload = {
+    overallSummary: analysis.overallSummary,
+    claims: analysis.claims.map((c) => ({
+      id: c.id,
+      text: c.text,
+      rationale: c.result.rationale,
+      caveat: c.result.caveat,
+      nextStep: c.result.nextStep,
+    })),
+  };
+
+  try {
+    await ensureAnonymousAuth();
+    const model = getGenerativeModel(ai, {
+      mode: InferenceMode.ONLY_IN_CLOUD,
+      inCloudParams: {
+        model: CLOUD_MODEL_NAME,
+        generationConfig: {
+          temperature: 0.2,
+          responseMimeType: 'application/json',
+        },
+      },
+    });
+
+    const prompt = `Translate the following health fact-check JSON values into ${targetName}.
+Keep the exact JSON structure and all "id" values unchanged. Only translate "overallSummary", "text", "rationale", "caveat", and "nextStep".
+Return ONLY valid JSON:
+${JSON.stringify(payload)}`;
+
+    const res = await model.generateContent(prompt);
+    const raw = res.response
+      .text()
+      .trim()
+      .replace(/^```[a-z]*\n?/i, '')
+      .replace(/\n?```$/i, '')
+      .trim();
+    const translated = JSON.parse(raw) as {
+      overallSummary?: string;
+      claims?: Array<{ id: string; text?: string; rationale?: string; caveat?: string; nextStep?: string }>;
+    };
+
+    const byId = new Map((translated.claims ?? []).map((c) => [c.id, c]));
+    return {
+      overallSummary: translated.overallSummary || analysis.overallSummary,
+      claims: analysis.claims.map((orig) => {
+        const tr = byId.get(orig.id);
+        if (!tr) return orig;
+        return {
+          ...orig,
+          text: tr.text || orig.text,
+          result: {
+            ...orig.result,
+            rationale: tr.rationale || orig.result.rationale,
+            caveat: tr.caveat || orig.result.caveat,
+            nextStep: tr.nextStep || orig.result.nextStep,
+          },
+        };
+      }),
+    };
+  } catch (err) {
+    console.warn('[Router] translateAnalysisResult failed:', err);
+    return analysis;
   }
 }
