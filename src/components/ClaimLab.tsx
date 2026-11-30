@@ -1,20 +1,30 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { ShieldCheck, AlertTriangle, ArrowRight, CheckCircle2, XCircle, HelpCircle, Sparkles, Lock, RefreshCw, Image as ImageIcon, Type, Upload, Volume2, VolumeX, Video, Youtube } from 'lucide-react';
-import { verifyPublicClaimsCloud, verifyPublicImageCloud, verifyPublicVideoCloud, verifyPublicYouTubeCloud } from '../services/ai/router';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { ShieldCheck, AlertTriangle, ArrowRight, CheckCircle2, XCircle, HelpCircle, Sparkles, Lock, RefreshCw, Image as ImageIcon, Type, Upload, Volume2, VolumeX, Video, Youtube, Clock, WifiOff, Cloud, Trash2 } from 'lucide-react';
+import { verifyPublicClaimsCloud, verifyPublicImageCloud, verifyPublicVideoCloud, verifyPublicYouTubeCloud, translateAnalysisResult, setOfflineSimulation } from '../services/ai/router';
 import { compressVideoForAI } from '../services/video/compressor';
 import { parseYouTubeUrl, getYouTubeDurationSeconds, formatDuration, MAX_YOUTUBE_DURATION_SEC, ParsedYouTubeUrl } from '../services/video/youtube';
 import { persistVerificationEvent } from '../services/firebase/firestore';
 import { currentUid } from '../services/firebase/auth';
 import { speakTextLocally, stopSpeakingLocally } from '../services/speech';
+import { useVoiceCommand } from '../contexts/VoiceCommandContext';
+import { useCloudQueue } from '../contexts/CloudQueueContext';
+import { extractSharedYouTubeUrl } from '../lib/capacitorBridge';
 import { ClaimResult } from '../types';
 import { translations, Language } from '../i18n/translations';
 
 interface ClaimLabProps {
   onSelectClaimForBelief: (claimText: string, evidenceExcerpt: string) => void;
   lang?: Language;
+  sharedInput?: string | null;
+  onConsumeSharedInput?: () => void;
 }
 
-export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang = 'en' }) => {
+export const ClaimLab: React.FC<ClaimLabProps> = ({
+  onSelectClaimForBelief,
+  lang = 'en',
+  sharedInput,
+  onConsumeSharedInput,
+}) => {
   const t = translations[lang].claimLab;
   const sampleForwards = translations[lang].sampleForwards;
 
@@ -46,7 +56,33 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
     claims: Array<{ id: string; text: string; excerpt: string; safetyFlag: boolean; result: ClaimResult }>;
     overallSummary: string;
   } | null>(null);
+  const analysisLangRef = useRef<Language>(lang);
   const [error, setError] = useState<string | null>(null);
+
+  // Translate existing results when user toggles the navbar language
+  useEffect(() => {
+    stopSpeakingLocally();
+    setSpeakingTarget(null);
+    if (!analysis || analysisLangRef.current === lang) return;
+
+    let cancelled = false;
+    const targetLang = lang;
+    analysisLangRef.current = targetLang;
+    setIsLoading(true);
+    translateAnalysisResult(analysis, targetLang)
+      .then((translated) => {
+        if (!cancelled) {
+          setAnalysis(translated);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setIsLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [lang]);
 
   // Clean up speech on unmount
   useEffect(() => {
@@ -54,6 +90,305 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
       stopSpeakingLocally();
     };
   }, []);
+
+  // ── Offline / Cloud Queue integration ─────────────────────────────────────
+  const { isOffline, queuedJobs, enqueueCloudJob, removeQueuedJob, clearCompletedJobs, latestCompletedJob } = useCloudQueue();
+  const [queueNotice, setQueueNotice] = useState<string | null>(null);
+  const lastHandledCompletedIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (
+      latestCompletedJob &&
+      latestCompletedJob.status === 'completed' &&
+      latestCompletedJob.result &&
+      latestCompletedJob.id !== lastHandledCompletedIdRef.current
+    ) {
+      lastHandledCompletedIdRef.current = latestCompletedJob.id;
+      analysisLangRef.current = latestCompletedJob.lang;
+      setAnalysis(latestCompletedJob.result);
+      setQueueNotice(
+        lang === 'hi'
+          ? `कतारबद्ध "${latestCompletedJob.label}" क्लाउड से सत्यापित हो गया!`
+          : `Queued item "${latestCompletedJob.label}" has been verified in the cloud!`
+      );
+    }
+  }, [latestCompletedJob, lang]);
+
+  // ── Voice command integration ──────────────────────────────────────────────
+  const { registerHandler, setAppContext } = useVoiceCommand();
+
+  useEffect(() => {
+    setAppContext({
+      claimLabMode: inputMode,
+      currentAnalysis: analysis
+        ? {
+            overallSummary: analysis.overallSummary,
+            claims: analysis.claims.map((c) => ({
+              text: c.text,
+              verdict: c.result.verdict,
+              rationale: c.result.rationale,
+              caveat: c.result.caveat,
+              nextStep: c.result.nextStep,
+            })),
+          }
+        : null,
+    });
+  }, [inputMode, analysis, setAppContext]);
+
+  const formatAnalysisForSpeech = useCallback(
+    (
+      result: {
+        claims: Array<{ id: string; text: string; excerpt: string; safetyFlag: boolean; result: ClaimResult }>;
+        overallSummary: string;
+      } | null
+    ): string => {
+      if (!result) {
+        return lang === 'hi'
+          ? 'जाँच पूरी नहीं हो सकी। कृपया स्क्रीन पर त्रुटि देखें।'
+          : 'Verification could not be completed. Please check the message on screen.';
+      }
+      const claimsText = result.claims
+        .slice(0, 2)
+        .map((c, i) => {
+          const prefix = lang === 'hi' ? `दावा ${i + 1}` : `Claim ${i + 1}`;
+          const parts = [
+            `${prefix}: ${c.text}`,
+            c.result.rationale,
+            c.result.caveat,
+            c.result.nextStep,
+          ].filter(Boolean);
+          return parts.join('. ');
+        })
+        .join('. ');
+      return `${result.overallSummary}. ${claimsText}`;
+    },
+    [lang]
+  );
+
+  const runAnalysis = useCallback(
+    async (overrides?: {
+      mode?: 'text' | 'image' | 'video' | 'youtube';
+      youtube?: ParsedYouTubeUrl;
+      text?: string;
+      consent?: boolean;
+    }) => {
+      const mode = overrides?.mode ?? inputMode;
+      const yt = overrides?.youtube ?? parsedYouTube;
+      const textVal = overrides?.text ?? inputText;
+      const consented = overrides?.consent ?? hasConsented;
+
+      if (mode === 'text' && !textVal.trim()) return null;
+      if (mode === 'image' && !selectedImage) return null;
+      if (mode === 'video' && !selectedVideo) return null;
+      if (mode === 'youtube' && !yt) return null;
+      if (mode === 'youtube' && overrides?.youtube === undefined && youtubeDurationSec !== null && youtubeDurationSec > MAX_YOUTUBE_DURATION_SEC) {
+        return null;
+      }
+
+      if (!consented) {
+        alert(t.privacyCheckDesc);
+        return null;
+      }
+
+      setError(null);
+      setQueueNotice(null);
+      setCompressionProgress(null);
+      stopSpeakingLocally();
+      setSpeakingTarget(null);
+
+      // In Offline / On-Device Only mode, multimodal cloud-only jobs are queued locally
+      if (isOffline && mode !== 'text') {
+        if (mode === 'youtube' && yt) {
+          enqueueCloudJob({
+            type: 'youtube',
+            label: yt.canonicalUrl,
+            lang,
+            payload: { type: 'youtube', canonicalUrl: yt.canonicalUrl, videoId: yt.videoId },
+          });
+        } else if (mode === 'image' && selectedImage) {
+          enqueueCloudJob({
+            type: 'image',
+            label: lang === 'hi' ? 'अपलोड किया गया स्क्रीनशॉट' : 'Uploaded Screenshot',
+            lang,
+            payload: { type: 'image', base64: selectedImage.base64, mimeType: selectedImage.mimeType },
+          });
+        } else if (mode === 'video' && selectedVideo) {
+          enqueueCloudJob({
+            type: 'video',
+            label: selectedVideo.file.name,
+            lang,
+            payload: { type: 'video', file: selectedVideo.file },
+          });
+        }
+        setQueueNotice(
+          lang === 'hi'
+            ? 'ऑन-डिवाइस मोड सक्रिय है: यह आइटम स्थानीय कतार (Queue) में सहेजा गया है और जब आप क्लाउड मोड चालू करेंगे तब अपने आप सत्यापित होगा।'
+            : 'On-Device Only mode is active: saved to your local Cloud Queue. It will not reach the server until you switch back to Cloud mode.'
+        );
+        return null;
+      }
+
+      setIsLoading(true);
+
+      try {
+        let result;
+        if (mode === 'youtube' && yt) {
+          result = await verifyPublicYouTubeCloud(yt.canonicalUrl, lang);
+        } else if (mode === 'video' && selectedVideo) {
+          const compressed = await compressVideoForAI(selectedVideo.file, (percent, stage) => {
+            setCompressionProgress({ percent, stage });
+          });
+          setCompressionStats({
+            originalMb: (compressed.originalBytes / (1024 * 1024)).toFixed(2),
+            compressedMb: (compressed.compressedBytes / (1024 * 1024)).toFixed(2),
+          });
+          setCompressionProgress(null);
+          result = await verifyPublicVideoCloud(compressed.base64, compressed.mimeType, undefined, lang);
+        } else if (mode === 'image' && selectedImage) {
+          result = await verifyPublicImageCloud(selectedImage.base64, selectedImage.mimeType, undefined, lang);
+        } else {
+          result = await verifyPublicClaimsCloud(textVal, lang);
+        }
+        analysisLangRef.current = lang;
+        setAnalysis(result);
+        if (result?.claims) {
+          result.claims.forEach((c) => {
+            persistVerificationEvent(c.result.verdict, 'ONLY_IN_CLOUD', currentUid()).catch(() => {});
+          });
+        }
+        return result;
+      } catch (err: any) {
+        setCompressionProgress(null);
+        setError(err.message || "Failed to analyze claim. Please check your internet connection.");
+        return null;
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [inputMode, parsedYouTube, inputText, hasConsented, selectedImage, selectedVideo, youtubeDurationSec, t.privacyCheckDesc, lang, isOffline, enqueueCloudJob]
+  );
+
+  const voiceVerifyYouTube = useCallback(async (payload?: string, _source?: string): Promise<string> => {
+    // Switch to youtube tab and grant consent
+    setInputMode('youtube');
+    setHasConsented(true);
+    setError(null);
+
+    let url = '';
+
+    // Always prioritize live clipboard text so hallucinated/stale URLs are never pasted
+    try {
+      const clip = (await navigator.clipboard.readText()).trim();
+      if (clip) url = clip;
+    } catch {
+      if (payload?.trim()) {
+        url = payload.trim();
+      } else {
+        return lang === 'hi'
+          ? 'क्लिपबोर्ड पढ़ा नहीं जा सका। कृपया ब्राउज़र को क्लिपबोर्ड अनुमति दें या लिंक कॉपी करें।'
+          : 'I could not access your clipboard. Please allow clipboard permission in your browser.';
+      }
+    }
+
+    if (!url && payload?.trim()) {
+      url = payload.trim();
+    }
+
+    if (!url) {
+      return lang === 'hi'
+        ? 'आपके क्लिपबोर्ड में कोई YouTube लिंक नहीं मिला। कृपया लिंक कॉपी करके फिर बोलें।'
+        : 'Your clipboard looks empty. Please copy a YouTube link and ask me again.';
+    }
+
+    const parsed = parseYouTubeUrl(url);
+    if (!parsed) {
+      return lang === 'hi'
+        ? 'यह एक मान्य YouTube लिंक नहीं लग रहा है। कृपया फिर से प्रयास करें।'
+        : 'That does not look like a valid YouTube URL. Please try again.';
+    }
+
+    setYoutubeUrlInput(url);
+    setParsedYouTube(parsed);
+
+    // Check duration
+    setIsCheckingDuration(true);
+    try {
+      const dur = await getYouTubeDurationSeconds(parsed.videoId);
+      setYoutubeDurationSec(dur);
+      setIsCheckingDuration(false);
+      if (dur !== null && dur > MAX_YOUTUBE_DURATION_SEC) {
+        return lang === 'hi'
+          ? `यह वीडियो ${formatDuration(dur)} लंबा है। VeriWell केवल 1 मिनट तक के वीडियो की जाँच करता है।`
+          : `That video is ${formatDuration(dur)} long. VeriWell only checks videos up to 1 minute. Please use a shorter clip.`;
+      }
+    } catch {
+      setIsCheckingDuration(false);
+    }
+
+    // Auto-click Verify (or queue if in On-Device Only mode)
+    const result = await runAnalysis({ mode: 'youtube', youtube: parsed, consent: true });
+    if (isOffline && !result) {
+      return lang === 'hi'
+        ? 'ऑन-डिवाइस मोड सक्रिय है, इसलिए मैंने आपका YouTube लिंक स्थानीय कतार में जोड़ दिया है। क्लाउड मोड चालू होते ही इसकी जाँच हो जाएगी।'
+        : 'You are in On-Device Only mode, so I added your YouTube link to the local queue. It will verify automatically as soon as you switch back to Cloud mode.';
+    }
+    return formatAnalysisForSpeech(result);
+  }, [lang, isOffline, runAnalysis, formatAnalysisForSpeech]);
+
+  const voiceVerifyText = useCallback(async (payload?: string, source?: string): Promise<string> => {
+    setInputMode('text');
+    setHasConsented(true);
+    setError(null);
+
+    let claimText = payload ?? '';
+    if (!claimText && source === 'clipboard') {
+      try {
+        claimText = (await navigator.clipboard.readText()).trim();
+      } catch {
+        // fall through to existing inputText or prompt
+      }
+    }
+
+    if (claimText) {
+      setInputText(claimText);
+      const result = await runAnalysis({ mode: 'text', text: claimText, consent: true });
+      return formatAnalysisForSpeech(result);
+    }
+
+    return lang === 'hi'
+      ? 'टेक्स्ट टैब खुल गया है। कृपया अपना स्वास्थ्य दावा लिखें या पेस्ट करें।'
+      : 'Text claim tab is open. Please type or paste the health claim to verify.';
+  }, [lang, runAnalysis, formatAnalysisForSpeech]);
+
+  useEffect(() => {
+    const unregister = registerHandler(
+      ['verify_youtube', 'verify_text', 'verify_image', 'verify_video'],
+      async (cmd) => {
+        switch (cmd.action) {
+          case 'verify_youtube':
+            return voiceVerifyYouTube(cmd.payload, cmd.source);
+          case 'verify_text':
+            return voiceVerifyText(cmd.payload, cmd.source);
+          case 'verify_image':
+            setInputMode('image');
+            setHasConsented(true);
+            return lang === 'hi'
+              ? 'इमेज टैब खुल गया है। कृपया स्क्रीनशॉट अपलोड करें।'
+              : 'Image tab opened. Please upload a screenshot and click Verify.';
+          case 'verify_video':
+            setInputMode('video');
+            setHasConsented(true);
+            return lang === 'hi'
+              ? 'वीडियो टैब खुल गया है। कृपया अपनी वीडियो फ़ाइल अपलोड करें।'
+              : 'Video tab opened. Please upload your video file.';
+          default:
+            return null;
+        }
+      }
+    );
+    return () => unregister();
+  }, [registerHandler, voiceVerifyYouTube, voiceVerifyText, lang]);
+  // ──────────────────────────────────────────────────────────────────────────
 
   const handleToggleSpeech = () => {
     if (speakingTarget === 'summary') {
@@ -173,55 +508,24 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
     }
   };
 
-  const handleAnalyze = async () => {
-    if (inputMode === 'text' && !inputText.trim()) return;
-    if (inputMode === 'image' && !selectedImage) return;
-    if (inputMode === 'video' && !selectedVideo) return;
-    if (inputMode === 'youtube' && !parsedYouTube) return;
-    if (inputMode === 'youtube' && youtubeDurationSec !== null && youtubeDurationSec > MAX_YOUTUBE_DURATION_SEC) return;
-
-    if (!hasConsented) {
-      alert(t.privacyCheckDesc);
-      return;
+  // Auto-populate YouTube / Shorts or Text tab when launched from Android Share Sheet
+  useEffect(() => {
+    if (!sharedInput) return;
+    const ytUrl = extractSharedYouTubeUrl(sharedInput);
+    if (ytUrl) {
+      setInputMode('youtube');
+      setHasConsented(true);
+      void handleYouTubeInputChange(ytUrl);
+    } else {
+      setInputMode('text');
+      setHasConsented(true);
+      setInputText(sharedInput);
     }
+    onConsumeSharedInput?.();
+  }, [sharedInput]);
 
-    setIsLoading(true);
-    setError(null);
-    setCompressionProgress(null);
-    stopSpeakingLocally();
-    setSpeakingTarget(null);
-
-    try {
-      let result;
-      if (inputMode === 'youtube' && parsedYouTube) {
-        result = await verifyPublicYouTubeCloud(parsedYouTube.canonicalUrl, lang);
-      } else if (inputMode === 'video' && selectedVideo) {
-        const compressed = await compressVideoForAI(selectedVideo.file, (percent, stage) => {
-          setCompressionProgress({ percent, stage });
-        });
-        setCompressionStats({
-          originalMb: (compressed.originalBytes / (1024 * 1024)).toFixed(2),
-          compressedMb: (compressed.compressedBytes / (1024 * 1024)).toFixed(2),
-        });
-        setCompressionProgress(null);
-        result = await verifyPublicVideoCloud(compressed.base64, compressed.mimeType, undefined, lang);
-      } else if (inputMode === 'image' && selectedImage) {
-        result = await verifyPublicImageCloud(selectedImage.base64, selectedImage.mimeType, undefined, lang);
-      } else {
-        result = await verifyPublicClaimsCloud(inputText, lang);
-      }
-      setAnalysis(result);
-      if (result?.claims) {
-        result.claims.forEach((c) => {
-          persistVerificationEvent(c.result.verdict, 'ONLY_IN_CLOUD', currentUid()).catch(() => {});
-        });
-      }
-    } catch (err: any) {
-      setCompressionProgress(null);
-      setError(err.message || "Failed to analyze claim. Please check your internet connection.");
-    } finally {
-      setIsLoading(false);
-    }
+  const handleAnalyze = () => {
+    void runAnalysis();
   };
 
   const getVerdictBadge = (verdict: string) => {
@@ -290,6 +594,35 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
         </div>
       </div>
 
+      {/* Offline / On-Device Mode Status Banner */}
+      {isOffline && (
+        <div className="p-4 bg-amber-50 border border-amber-300 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-subtle">
+          <div className="flex items-start gap-3">
+            <WifiOff className="w-5 h-5 text-amber-700 flex-shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-950 space-y-0.5">
+              <div className="font-bold">
+                {lang === 'hi'
+                  ? 'ऑफलाइन / ऑन-डिवाइस मोड सक्रिय है'
+                  : 'Offline / On-Device Only Mode Active'}
+              </div>
+              <p className="text-amber-900 leading-relaxed">
+                {lang === 'hi'
+                  ? 'टेक्स्ट फॉरवर्ड, बिलीफ इंजन, और फैमिली ब्रिज स्थानीय रूप से (0 KB क्लाउड) चलते हैं। इमेज, वीडियो और YouTube Shorts स्थानीय कतार (Queue) में सहेजे जाते हैं और क्लाउड मोड चालू होने पर सर्वर पर जाएंगे।'
+                  : 'Text Forward, Belief Engine, and Family Bridge run 100% locally on-device. Screenshot, Video, and YouTube Shorts submissions are queued locally and will not reach the server until Cloud mode is restored.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setOfflineSimulation(false)}
+            className="px-3.5 py-2 rounded-xl bg-amber-900 text-white text-xs font-semibold hover:bg-amber-950 transition-colors flex items-center gap-1.5 flex-shrink-0 self-start sm:self-center"
+          >
+            <Cloud className="w-3.5 h-3.5" />
+            <span>{lang === 'hi' ? 'क्लाउड मोड चालू करें' : 'Switch to Cloud Mode'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Input area */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 shadow-card">
         {/* Input Mode Selector */}
@@ -297,7 +630,7 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
           <label className="text-sm font-semibold text-plum-950">
             {t.inputFormat}
           </label>
-          <div className="flex items-center gap-1 bg-plum-50 p-1 rounded-xl border border-plum-200/80 text-xs font-medium">
+          <div className="flex flex-wrap items-center gap-1 bg-plum-50 p-1 rounded-xl border border-plum-200/80 text-xs font-medium">
             <button
               type="button"
               onClick={() => setInputMode('text')}
@@ -306,6 +639,11 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
               }`}
             >
               <Type className="w-3.5 h-3.5" /> {t.textMode}
+              {isOffline && (
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-emerald-500 text-white text-[9px] font-bold">
+                  {lang === 'hi' ? 'लोकल' : 'Local'}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -315,6 +653,11 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
               }`}
             >
               <ImageIcon className="w-3.5 h-3.5" /> {t.imageMode}
+              {isOffline && (
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold">
+                  {lang === 'hi' ? 'क्लाउड' : 'Queue'}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -325,6 +668,11 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
               }`}
             >
               <Video className="w-3.5 h-3.5" /> {lang === 'hi' ? 'वीडियो (.mp4)' : 'Video (.mp4)'}
+              {isOffline && (
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold">
+                  {lang === 'hi' ? 'क्लाउड' : 'Queue'}
+                </span>
+              )}
             </button>
             <button
               type="button"
@@ -335,6 +683,11 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
               }`}
             >
               <Youtube className="w-3.5 h-3.5" /> {lang === 'hi' ? 'YouTube / Shorts' : 'YouTube / Shorts'}
+              {isOffline && (
+                <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-500 text-white text-[9px] font-bold">
+                  {lang === 'hi' ? 'क्लाउड' : 'Queue'}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -558,6 +911,16 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
               <>
                 <RefreshCw className="w-4 h-4 animate-spin" /> {t.verifying}
               </>
+            ) : isOffline && inputMode !== 'text' ? (
+              <>
+                <Clock className="w-4 h-4 text-amber-300" />
+                {lang === 'hi' ? 'क्लाउड कतार (Queue) में जोड़ें' : 'Queue for Cloud Verification'}
+              </>
+            ) : isOffline && inputMode === 'text' ? (
+              <>
+                <Lock className="w-4 h-4 text-emerald-400" />
+                {lang === 'hi' ? 'डिवाइस पर सत्यापित करें (ऑफलाइन)' : 'Verify Locally (On-Device)'}
+              </>
             ) : (
               <>
                 <Sparkles className="w-4 h-4 text-emerald-400" /> {t.verifyButton}
@@ -566,6 +929,119 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
           </button>
         </div>
       </div>
+
+      {/* Queue Notice */}
+      {queueNotice && (
+        <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-950 text-sm font-medium flex items-center gap-3 shadow-subtle">
+          <Clock className="w-5 h-5 flex-shrink-0 text-amber-600" />
+          <span>{queueNotice}</span>
+        </div>
+      )}
+
+      {/* Pending Cloud Queue Panel */}
+      {queuedJobs.length > 0 && (
+        <div className="bg-white border border-plum-200 rounded-2xl p-5 space-y-3 shadow-card">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-plum-100">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-600" />
+              <h3 className="text-sm font-bold text-plum-950">
+                {lang === 'hi' ? 'क्लाउड सत्यापन कतार (Queue)' : 'Cloud Verification Queue'}
+              </h3>
+              <span className="px-2 py-0.5 rounded-full bg-plum-100 text-plum-800 text-[11px] font-bold">
+                {queuedJobs.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {isOffline && queuedJobs.some((j) => j.status === 'queued') && (
+                <button
+                  type="button"
+                  onClick={() => setOfflineSimulation(false)}
+                  className="px-3 py-1 rounded-lg bg-plum-950 text-white text-xs font-semibold hover:bg-plum-900 transition-colors flex items-center gap-1.5"
+                >
+                  <Cloud className="w-3.5 h-3.5" />
+                  <span>{lang === 'hi' ? 'क्लाउड चालू करें और चलाएं' : 'Go Online & Process'}</span>
+                </button>
+              )}
+              {queuedJobs.some((j) => j.status === 'completed' || j.status === 'error') && (
+                <button
+                  type="button"
+                  onClick={clearCompletedJobs}
+                  className="px-2.5 py-1 rounded-lg border border-plum-200 text-plum-600 hover:text-plum-950 text-xs font-medium"
+                >
+                  {lang === 'hi' ? 'पूर्ण हटाएं' : 'Clear Done'}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {queuedJobs.map((job) => (
+              <div
+                key={job.id}
+                className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-plum-50/70 border border-plum-100 text-xs"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {job.type === 'youtube' ? (
+                    <Youtube className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                  ) : job.type === 'video' ? (
+                    <Video className="w-4 h-4 text-fuchsia-600 flex-shrink-0" />
+                  ) : (
+                    <ImageIcon className="w-4 h-4 text-plum-700 flex-shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <div className="font-semibold text-plum-950 truncate max-w-[260px] sm:max-w-md">
+                      {job.label}
+                    </div>
+                    <div className="text-[11px] text-plum-500">
+                      {job.type.toUpperCase()} · {job.createdAt}
+                      {job.error ? ` · ${job.error}` : ''}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {job.status === 'queued' && (
+                    <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-semibold">
+                      {lang === 'hi' ? 'क्लाउड की प्रतीक्षा' : 'Queued (Offline)'}
+                    </span>
+                  )}
+                  {job.status === 'processing' && (
+                    <span className="px-2.5 py-1 rounded-full bg-blue-100 text-blue-900 border border-blue-300 font-semibold flex items-center gap-1">
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      {lang === 'hi' ? 'सत्यापित हो रहा है...' : 'Processing...'}
+                    </span>
+                  )}
+                  {job.status === 'completed' && job.result && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        analysisLangRef.current = job.lang;
+                        setAnalysis(job.result!);
+                      }}
+                      className="px-3 py-1 rounded-lg bg-emerald-600 text-white font-semibold hover:bg-emerald-700 transition-colors"
+                    >
+                      {lang === 'hi' ? 'परिणाम देखें' : 'View Result'}
+                    </button>
+                  )}
+                  {job.status === 'error' && (
+                    <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-900 border border-rose-300 font-semibold">
+                      {lang === 'hi' ? 'त्रुटि' : 'Failed'}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => removeQueuedJob(job.id)}
+                    className="p-1 rounded-lg text-plum-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"
+                    title="Remove from queue"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Error display */}
       {error && (
@@ -582,11 +1058,23 @@ export const ClaimLab: React.FC<ClaimLabProps> = ({ onSelectClaimForBelief, lang
             <div className="flex items-center gap-2">
               <RefreshCw className="w-4 h-4 animate-spin text-emerald-600" />
               <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                {lang === 'hi' ? 'क्लाउड AI सत्यापन जारी है...' : 'Verifying Claims with Firebase Cloud AI...'}
+                {isOffline
+                  ? lang === 'hi'
+                    ? 'ऑन-डिवाइस स्थानीय सत्यापन जारी है (0 KB क्लाउड)...'
+                    : 'Verifying Locally On-Device (0 KB Cloud Egress)...'
+                  : lang === 'hi'
+                  ? 'क्लाउड AI सत्यापन जारी है...'
+                  : 'Verifying Claims with Firebase Cloud AI...'}
               </span>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-xs font-mono font-bold">
-              ONLY_IN_CLOUD
+            <span
+              className={`px-2.5 py-0.5 rounded-full border text-xs font-mono font-bold ${
+                isOffline
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-sky-50 text-sky-800 border-sky-200'
+              }`}
+            >
+              {isOffline ? 'ONLY_ON_DEVICE' : 'ONLY_IN_CLOUD'}
             </span>
           </div>
 
