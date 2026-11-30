@@ -44,6 +44,26 @@ export interface BeliefResult {
   reply: string;
   teachBackQuestion: string;
   evidenceIds: string[];
+  // Extended Belief Mirror fields
+  underlyingConcern?: string;
+  evidenceSource?: string;
+  facts?: string[];
+  assumptions?: string[];
+  anecdotes?: string[];
+  evidenceGaps?: string[];
+  evidenceComparison?: string;
+  reflectionQuestion?: string;
+}
+
+export interface DecisionFirewallAssessment {
+  isHighRiskAction: boolean;
+  actionIdentified: string;
+  riskLevel: 'critical' | 'high' | 'moderate' | 'low' | 'none';
+  safetyConcern: string;
+  isEmergency: boolean;
+  distinctionNotice: string;
+  recommendedAction: string;
+  clinicianQuestions: string[];
 }
 
 export interface TeachBackResult {
@@ -56,7 +76,7 @@ export interface InferenceTrace {
   id: string;
   task: string;
   requestedMode: string;
-  actualSource: 'ON_DEVICE' | 'IN_CLOUD' | 'UNKNOWN';
+  actualSource: 'ON_DEVICE' | 'IN_CLOUD' | 'LOCAL_FALLBACK' | 'UNKNOWN';
   elapsedMs: number;
   outcome: 'ok' | 'error';
   timestamp: string;
@@ -92,6 +112,25 @@ export const BeliefResultSchema = z.object({
   reply: z.string(),
   teachBackQuestion: z.string(),
   evidenceIds: z.array(z.string()),
+  underlyingConcern: z.string().optional(),
+  evidenceSource: z.string().optional(),
+  facts: z.array(z.string()).optional(),
+  assumptions: z.array(z.string()).optional(),
+  anecdotes: z.array(z.string()).optional(),
+  evidenceGaps: z.array(z.string()).optional(),
+  evidenceComparison: z.string().optional(),
+  reflectionQuestion: z.string().optional(),
+});
+
+export const DecisionFirewallSchema = z.object({
+  isHighRiskAction: z.boolean(),
+  actionIdentified: z.string(),
+  riskLevel: z.enum(['critical', 'high', 'moderate', 'low', 'none']),
+  safetyConcern: z.string(),
+  isEmergency: z.boolean(),
+  distinctionNotice: z.string(),
+  recommendedAction: z.string(),
+  clinicianQuestions: z.array(z.string()),
 });
 
 export const TeachBackResultSchema = z.object({

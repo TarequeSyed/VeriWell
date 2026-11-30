@@ -72,13 +72,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest-950/70 backdrop-blur-sm animate-fade-in">
-      <div className="relative w-full max-w-md brutal-card bg-white p-6 sm:p-8 space-y-6 shadow-[8px_8px_0px_0px_#0A221C]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-forest-950/60 backdrop-blur-sm animate-fade-in">
+      <div className="relative w-full max-w-md bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 space-y-6 shadow-2xl">
         {/* Close Button */}
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-4 right-4 p-1.5 rounded-lg border-2 border-forest-900 hover:bg-sage-100 text-forest-900 transition-colors"
+          className="absolute top-5 right-5 p-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-500 hover:text-slate-900 transition-colors"
           title="Close"
         >
           <X className="w-4 h-4" />
@@ -87,11 +87,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
         {/* Modal Header */}
         <div className="space-y-2">
           <div className="flex items-center gap-2">
-            <span className="brutal-badge bg-emerald-200 text-emerald-950 border-forest-900">
+            <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
               {isHindi ? 'सुरक्षित एक्सेस' : 'Secure Access'}
             </span>
-            <span className="brutal-badge bg-forest-950 text-cream-50 border-forest-950 flex items-center gap-1">
-              <Lock className="w-3 h-3" />
+            <span className="px-2.5 py-0.5 rounded-full bg-forest-900 text-white text-xs font-mono font-medium flex items-center gap-1">
+              <Lock className="w-3 h-3 text-emerald-400" />
               {isHindi ? 'गोपनीयता प्रथम' : 'Privacy-First'}
             </span>
           </div>
@@ -100,7 +100,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             {isHindi ? 'VeriWell में प्रवेश करें' : 'Enter VeriWell Workspace'}
           </h3>
 
-          <p className="body-sm text-forest-800 leading-relaxed">
+          <p className="body-sm text-slate-600 leading-relaxed">
             {isHindi
               ? 'हाइब्रिड AI आर्किटेक्चर (जेमिनी नैनो + फायरबेस एआई लॉजिक) को लाइव टेस्ट करें।'
               : 'Experience on-device Gemini Nano paired with Firebase AI Logic.'}
@@ -109,16 +109,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
 
         {/* Error Alert */}
         {error && (
-          <div className="p-3 bg-red-100 border-2 border-red-900 rounded-xl text-red-950 text-xs font-bold flex items-center gap-2">
-            <AlertCircle className="w-4 h-4 flex-shrink-0" />
+          <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-900 text-xs font-medium flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 flex-shrink-0 text-rose-600" />
             <span>{error}</span>
           </div>
         )}
 
         {/* Option 1: 1-Click Judge & Hackathon Evaluator Access (Primary) */}
-        <div className="p-5 bg-emerald-50/80 border-2 border-emerald-900/40 rounded-xl space-y-3 shadow-[3px_3px_0px_0px_#064E3B]">
+        <div className="p-5 bg-emerald-50/60 border border-emerald-500/25 rounded-2xl space-y-3 shadow-subtle">
           <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-forest-950 text-white text-[10px] font-mono">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-forest-900 text-white text-[10px] font-mono font-bold">
               <Zap className="w-3 h-3 text-emerald-400 fill-emerald-400" />
               {isHindi ? 'जज व रिव्यूअर हेतु' : 'FOR HACKATHON JUDGES'}
             </span>
@@ -129,20 +129,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             <div className="heading-sm text-forest-950">
               {isHindi ? 'त्वरित जज डेमो एक्सेस' : 'Instant Judge Demo Access'}
             </div>
-            <p className="body-sm text-forest-700 mt-0.5">
+            <p className="body-sm text-slate-600 mt-0.5 font-normal">
               {isHindi
                 ? 'बिना किसी साइनअप के तुरंत सभी 5 मॉड्यूल्स और टेलीमेट्री का लाइव टेस्ट करें।'
                 : 'Zero credentials required. Instantly unlocks all 5 modules, telemetry, and offline simulation.'}
             </p>
           </div>
 
-          <ul className="text-[11px] text-forest-800 font-medium space-y-1.5">
+          <ul className="text-[11px] text-slate-700 font-medium space-y-1.5">
             <li className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 flex-shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
               <span>{isHindi ? 'सभी 5 टूल्स और ऑफलाइन सिम्युलेटर अनलॉक' : 'All 5 tools + offline simulator unlocked'}</span>
             </li>
             <li className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 flex-shrink-0" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
               <span>{isHindi ? 'जेमिनी नैनो ऑन-डिवाइस मूल्यांकन सक्रिय' : 'Live on-device Gemini Nano evaluation'}</span>
             </li>
           </ul>
@@ -151,7 +151,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             type="button"
             onClick={handleJudgeLogin}
             disabled={isLoading !== null}
-            className="w-full brutal-button-emerald py-3 px-4 text-xs flex items-center justify-center gap-2 mt-1 shadow-[2px_2px_0px_0px_#064E3B]"
+            className="w-full btn-emerald py-3 px-4 text-xs flex items-center justify-center gap-2 mt-1 shadow-sm"
           >
             {isLoading === 'judge' ? (
               <span>{isHindi ? 'एक्सेस तैयार हो रहा है...' : 'Launching Demo Session...'}</span>
@@ -159,7 +159,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
               <>
                 <Zap className="w-3.5 h-3.5 text-white fill-white" />
                 <span>{isHindi ? 'डेमो शुरू करें (1-क्लिक)' : 'Launch 1-Click Judge Demo'}</span>
-                <ArrowRight className="w-3.5 h-3.5 ml-auto text-white" />
+                <ArrowRight className="w-3.5 h-3.5 ml-auto text-emerald-200" />
               </>
             )}
           </button>
@@ -167,8 +167,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
 
         {/* Divider */}
         <div className="relative flex items-center justify-center">
-          <div className="border-t-2 border-forest-900/15 w-full" />
-          <span className="bg-white px-3 text-[11px] font-black uppercase text-forest-700 tracking-wider">
+          <div className="border-t border-slate-200 w-full" />
+          <span className="bg-white px-3 text-[11px] font-bold uppercase text-slate-400 tracking-wider">
             {isHindi ? 'या' : 'or'}
           </span>
         </div>
@@ -180,7 +180,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             type="button"
             onClick={handleGoogleLogin}
             disabled={isLoading !== null}
-            className="w-full brutal-button-secondary py-2.5 px-4 text-xs flex items-center justify-center gap-3 shadow-[2px_2px_0px_0px_#0F172A]"
+            className="w-full btn-secondary py-2.5 px-4 text-xs flex items-center justify-center gap-3"
           >
             <svg className="w-4 h-4 flex-shrink-0" viewBox="0 0 24 24">
               <path
@@ -212,9 +212,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
             type="button"
             onClick={handleGuestLogin}
             disabled={isLoading !== null}
-            className="w-full bg-white hover:bg-slate-100 text-forest-900 border-2 border-forest-900 rounded-xl py-2 px-4 text-xs font-bold flex items-center justify-center gap-2 transition-colors shadow-[2px_2px_0px_0px_#0F172A]"
+            className="w-full bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-xl py-2 px-4 text-xs font-semibold flex items-center justify-center gap-2 transition-colors shadow-subtle"
           >
-            <UserIcon className="w-3.5 h-3.5 text-forest-700" />
+            <UserIcon className="w-3.5 h-3.5 text-slate-500" />
             <span>
               {isLoading === 'guest'
                 ? (isHindi ? 'अतिथि सत्र शुरू हो रहा है...' : 'Starting Guest Session...')
@@ -224,9 +224,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
         </div>
 
         {/* Security Footnote */}
-        <div className="pt-2 border-t-2 border-forest-900/10 text-center">
-          <p className="text-[11px] text-forest-700 font-medium leading-tight">
-            <Shield className="w-3 h-3 inline text-emerald-800 mr-1" />
+        <div className="pt-2 border-t border-slate-100 text-center">
+          <p className="text-[11px] text-slate-500 font-medium leading-tight">
+            <Shield className="w-3 h-3 inline text-emerald-600 mr-1" />
             {isHindi
               ? 'आपकी व्यक्तिगत स्वास्थ्य चिंताएं हमेशा डिवाइस पर ही रहती हैं (0KB बाहर भेजा जाता है)।'
               : 'Your personal health thoughts remain on-device with Gemini Nano. 0KB sent to server.'}

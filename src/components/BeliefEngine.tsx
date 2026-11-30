@@ -1,8 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Lock, HeartHandshake, Sparkles, HelpCircle, CheckCircle2, AlertCircle, RefreshCw, Send, Shield, Volume2, VolumeX } from 'lucide-react';
-import { exploreBeliefOnDevice, evaluateTeachBackOnDevice } from '../services/ai/router';
+import { 
+  Lock, HeartHandshake, Sparkles, HelpCircle, CheckCircle2, 
+  AlertCircle, RefreshCw, Send, Shield, Volume2, VolumeX,
+  ShieldAlert, AlertTriangle, Stethoscope, Copy, Check, ShieldCheck
+} from 'lucide-react';
+import { exploreBeliefOnDevice, evaluateTeachBackOnDevice, evaluateDecisionFirewallOnDevice } from '../services/ai/router';
 import { speakTextLocally, stopSpeakingLocally } from '../services/speech';
-import { BeliefResult, TeachBackResult } from '../types';
+import { BeliefResult, TeachBackResult, DecisionFirewallAssessment } from '../types';
 import { translations, Language } from '../i18n/translations';
 
 interface BeliefEngineProps {
@@ -36,6 +40,8 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
 
   const [isAnalyzingConcern, setIsAnalyzingConcern] = useState(false);
   const [beliefResult, setBeliefResult] = useState<BeliefResult | null>(null);
+  const [firewallResult, setFirewallResult] = useState<DecisionFirewallAssessment | null>(null);
+  const [copiedCard, setCopiedCard] = useState(false);
 
   // Teach-back step
   const [teachBackAnswer, setTeachBackAnswer] = useState("");
@@ -60,6 +66,8 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
     else setEvidenceExcerpt(defaultEvidence);
 
     setUserConcern(defaultConcern);
+    setFirewallResult(null);
+    setCopiedCard(false);
     stopSpeakingLocally();
     setIsSpeaking(false);
   }, [lang, initialClaimText, initialEvidenceExcerpt]);
@@ -84,18 +92,41 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
     setIsAnalyzingConcern(true);
     setError(null);
     setBeliefResult(null);
+    setFirewallResult(null);
     setTeachBackResult(null);
+    setCopiedCard(false);
     stopSpeakingLocally();
     setIsSpeaking(false);
 
     try {
-      const result = await exploreBeliefOnDevice(userConcern, claimText, evidenceExcerpt, lang);
+      const [result, firewall] = await Promise.all([
+        exploreBeliefOnDevice(userConcern, claimText, evidenceExcerpt, lang),
+        evaluateDecisionFirewallOnDevice(userConcern, claimText, lang)
+      ]);
       setBeliefResult(result);
+      setFirewallResult(firewall);
     } catch (err: any) {
       setError(err.message || "On-device analysis error. Ensure Chrome on-device Gemini Nano is enabled.");
     } finally {
       setIsAnalyzingConcern(false);
     }
+  };
+
+  const handleCopyDiscussionCard = () => {
+    if (!beliefResult) return;
+    const questions = [
+      teachBackResult?.nextQuestion || beliefResult.teachBackQuestion,
+      ...(firewallResult?.clinicianQuestions || [])
+    ].filter(Boolean);
+
+    const cardText = lang === 'hi'
+      ? `=== VeriWell डॉक्टर चर्चा कार्ड (Clinician Discussion Card) ===\nचिंता का विषय: ${beliefResult.underlyingConcern || userConcern}\n\nडॉक्टर से पूछने योग्य मुख्य प्रश्न:\n${questions.map((q, idx) => `${idx + 1}. ${q}`).join('\n')}\n\n(100% ऑन-डिवाइस प्राइवेसी सुरक्षा — VeriWell #BuildHybridAI)`
+      : `=== VeriWell Clinician Discussion Card ===\nPatient Concern: ${beliefResult.underlyingConcern || userConcern}\n\nKey Questions to Ask Your Doctor:\n${questions.map((q, idx) => `${idx + 1}. ${q}`).join('\n')}\n\n(100% On-Device Privacy Guaranteed — VeriWell #BuildHybridAI)`;
+
+    navigator.clipboard.writeText(cardText).then(() => {
+      setCopiedCard(true);
+      setTimeout(() => setCopiedCard(false), 2500);
+    });
   };
 
   const handleEvaluateTeachBack = async () => {
@@ -119,24 +150,24 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
 
   return (
     <div className="space-y-8 max-w-4xl mx-auto">
-      {/* On-device privacy banner - Neo-Brutalist Bio-Clinical Palette */}
-      <div className="brutal-card p-6 bg-gradient-to-br from-white via-emerald-50/40 to-white">
+      {/* On-device privacy banner - Refined Bio-Clinical Palette */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 shadow-card">
         <div className="flex items-start gap-4">
-          <div className="p-3 bg-forest-900 text-cream-50 rounded-xl border-2 border-forest-950 shadow-[2px_2px_0px_0px_#0A221C] mt-1 flex-shrink-0">
+          <div className="p-3 bg-forest-900 text-white rounded-xl border border-forest-950/20 shadow-sm mt-1 flex-shrink-0">
             <Lock className="w-6 h-6 text-emerald-400" />
           </div>
           <div className="space-y-2 flex-grow">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="brutal-badge bg-emerald-100 text-emerald-950 border-emerald-800 font-bold">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
                 {t.bannerBadge}
               </span>
               <span className="eyebrow text-emerald-800 font-semibold">{t.bannerSub}</span>
-              <span className="brutal-badge bg-slate-100 text-forest-800 border-forest-900/20 font-bold ml-auto text-[10px] hidden sm:inline-block">
+              <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-mono font-medium ml-auto hidden sm:inline-block">
                 0 KB Cloud Egress Guaranteed
               </span>
             </div>
             <h2 className="heading-xl text-forest-950">{t.bannerTitle}</h2>
-            <p className="body-base text-forest-700">
+            <p className="body-base text-slate-600">
               {t.bannerDesc}
             </p>
           </div>
@@ -144,19 +175,19 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
       </div>
 
       {/* Selected claim context */}
-      <div className="brutal-card p-6 space-y-4">
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 shadow-card">
         <h3 className="eyebrow flex items-center gap-2 text-forest-900">
-          <Shield className="w-4 h-4 text-forest-900" /> {t.topicTitle}
+          <Shield className="w-4 h-4 text-emerald-600" /> {t.topicTitle}
         </h3>
         
-        <div className="p-4 bg-cream-50 rounded-xl border-2 border-forest-900 space-y-2 text-sm">
+        <div className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 space-y-2 text-sm">
           <div>
             <span className="font-bold text-forest-950">{t.viralClaimLabel} </span>
-            <span className="text-forest-900 font-medium italic">"{claimText}"</span>
+            <span className="text-slate-800 font-medium italic">"{claimText}"</span>
           </div>
-          <div className="pt-2 border-t-2 border-forest-900/10">
+          <div className="pt-2 border-t border-slate-200/80">
             <span className="font-bold text-forest-950">{t.verifiedFactLabel} </span>
-            <span className="text-forest-900 font-medium">{evidenceExcerpt}</span>
+            <span className="text-slate-700 font-normal">{evidenceExcerpt}</span>
           </div>
         </div>
 
@@ -165,7 +196,7 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
           <label className="block heading-sm text-forest-950">
             {t.inputLabel}
           </label>
-          <p className="body-sm text-forest-700">
+          <p className="body-sm text-slate-500">
             {t.inputSubtitle}
           </p>
           <textarea
@@ -173,7 +204,7 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
             value={userConcern}
             onChange={(e) => setUserConcern(e.target.value)}
             placeholder={t.inputPlaceholder}
-            className="w-full rounded-xl border-2 border-forest-900 p-4 text-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-900 text-sm leading-relaxed font-medium bg-cream-50/50"
+            className="w-full rounded-xl border border-slate-300 p-4 text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 text-sm leading-relaxed font-normal bg-white shadow-subtle"
           />
         </div>
 
@@ -182,7 +213,7 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
             type="button"
             onClick={handleAnalyzeConcern}
             disabled={isAnalyzingConcern || !userConcern.trim()}
-            className="brutal-button inline-flex items-center gap-2 px-6 py-3 text-sm"
+            className="btn-pine inline-flex items-center gap-2 px-6 py-3 text-sm"
           >
             {isAnalyzingConcern ? (
               <>
@@ -199,25 +230,194 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
 
       {/* Error state */}
       {error && (
-        <div className="p-4 bg-red-100 border-2 border-red-900 rounded-xl text-red-950 text-sm font-bold flex items-center gap-3 shadow-[2px_2px_0px_0px_#7f1d1d]">
-          <AlertCircle className="w-5 h-5 flex-shrink-0" />
+        <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-900 text-sm font-medium flex items-center gap-3 shadow-subtle">
+          <AlertCircle className="w-5 h-5 flex-shrink-0 text-rose-600" />
           <span>{error}</span>
+        </div>
+      )}
+
+      {/* Decision Firewall Emergency Alert */}
+      {firewallResult?.isEmergency && (
+        <div className="p-6 bg-rose-600 text-white rounded-2xl border border-rose-700 shadow-lg space-y-3 animate-pulse">
+          <div className="flex items-center gap-3">
+            <ShieldAlert className="w-8 h-8 text-yellow-300 flex-shrink-0" />
+            <h3 className="heading-lg text-white">
+              {lang === 'hi' ? 'आपातकालीन चेतावनी (Acute Emergency Alert)' : 'Urgent Medical Emergency Notice'}
+            </h3>
+          </div>
+          <p className="body-lead font-bold text-yellow-100">
+            {firewallResult.safetyConcern}
+          </p>
+          <div className="p-3 bg-rose-950/60 rounded-lg border border-rose-400/50 font-mono text-sm text-rose-100">
+            {firewallResult.distinctionNotice}
+          </div>
+          <div className="pt-2 flex items-center justify-between flex-wrap gap-3">
+            <span className="font-extrabold text-lg text-white underline">
+              {firewallResult.recommendedAction}
+            </span>
+            <span className="px-4 py-2 bg-yellow-400 text-rose-950 font-black rounded-xl text-sm shadow-sm">
+              Call 112 / 911 / 108
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Decision Firewall High-Risk Interception Card */}
+      {firewallResult && !firewallResult.isEmergency && firewallResult.isHighRiskAction && (
+        <div className="bg-gradient-to-br from-amber-50/70 via-rose-50/50 to-white border border-rose-200/90 rounded-2xl p-6 shadow-card space-y-4">
+          <div className="flex items-center justify-between gap-2 border-b border-rose-200/70 pb-3 flex-wrap">
+            <div className="flex items-center gap-2">
+              <ShieldAlert className="w-6 h-6 text-rose-600" />
+              <span className="heading-md text-rose-950">
+                {lang === 'hi' ? 'डिसिजन फायरवॉल (Decision Firewall)' : 'Decision Firewall'}
+              </span>
+            </div>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-rose-100 text-rose-900 border border-rose-200 font-bold text-xs">
+              <AlertTriangle className="w-3.5 h-3.5 text-rose-700" />
+              {lang === 'hi' ? 'उच्च-जोखिम निर्णय इंटरसेप्टेड' : 'HIGH-RISK ACTION INTERCEPTED'}
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <span className="eyebrow text-rose-900">
+                {lang === 'hi' ? 'पहचाना गया संभावित कदम:' : 'Identified Proposed Action:'}
+              </span>
+              <p className="font-bold text-forest-950 text-base mt-0.5">
+                "{firewallResult.actionIdentified}"
+              </p>
+            </div>
+
+            <div className="p-4 bg-white/90 rounded-xl border border-rose-200 space-y-2">
+              <span className="eyebrow text-rose-900 flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-rose-600" />
+                {lang === 'hi' ? 'साक्ष्य-आधारित सुरक्षा चिंता (Evidence Safety Risk):' : 'Evidence-Based Safety Risk:'}
+              </span>
+              <p className="body-base text-slate-800 leading-relaxed font-medium">
+                {firewallResult.safetyConcern}
+              </p>
+            </div>
+
+            <p className="text-xs text-slate-600 italic border-l-4 border-rose-500 pl-3 py-0.5 font-medium">
+              {firewallResult.distinctionNotice}
+            </p>
+
+            <div className="p-3 bg-lime-50 border border-lime-300 rounded-xl flex items-center justify-between gap-2 flex-wrap">
+              <span className="font-bold text-plum-950 text-sm inline-flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-lime-700 flex-shrink-0" />
+                <span>{firewallResult.recommendedAction}</span>
+              </span>
+            </div>
+          </div>
         </div>
       )}
 
       {/* Belief Engine Reflection Results */}
       {beliefResult && (
         <div className="space-y-6">
-          <div className="brutal-card p-6 space-y-4 bg-gradient-to-br from-white via-emerald-50/50 to-teal-50/20 border-2 border-forest-900 shadow-[4px_4px_0px_0px_#064E3B]">
-            <div className="flex items-center justify-between gap-2 pb-3 border-b-2 border-forest-900/10 flex-wrap">
-              <span className="eyebrow text-forest-900 flex items-center gap-1.5">
-                <Sparkles className="w-4 h-4 text-emerald-600" /> {t.reflectionTitle}
-              </span>
+          {/* Belief Mirror: Cognitive Deconstruction */}
+          <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-5 shadow-card">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 flex-wrap">
               <div className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-emerald-600" />
+                <span className="heading-md text-forest-950">
+                  {lang === 'hi' ? 'बिलीफ मिरर: विचारों का साक्ष्य विश्लेषण' : 'Belief Mirror: Cognitive Deconstruction'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-bold text-xs">
+                  {t.concernBadge} {beliefResult.concern.replace('_', ' ').toUpperCase()}
+                </span>
+              </div>
+            </div>
+
+            {/* Underlying Concern & Evidence Source */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+              <div className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200">
+                <span className="eyebrow text-slate-500">
+                  {lang === 'hi' ? 'मूल चिंता (Underlying Concern):' : 'Underlying Concern:'}
+                </span>
+                <p className="font-bold text-forest-950 mt-1">
+                  {beliefResult.underlyingConcern || userConcern}
+                </p>
+              </div>
+              <div className="p-3.5 bg-slate-50/80 rounded-xl border border-slate-200">
+                <span className="eyebrow text-slate-500">
+                  {lang === 'hi' ? 'विश्वास का स्रोत (Evidence Source):' : 'Belief Source:'}
+                </span>
+                <p className="font-bold text-forest-950 mt-1">
+                  {beliefResult.evidenceSource || (lang === 'hi' ? 'अनौपचारिक व्यक्तिगत चर्चा' : 'Informal anecdote')}
+                </p>
+              </div>
+            </div>
+
+            {/* Facts vs Assumptions vs Anecdotes 3-Column Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="p-3.5 bg-emerald-50/60 rounded-xl border border-emerald-200 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950 uppercase tracking-wider">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  {lang === 'hi' ? 'स्थापित तथ्य (Facts)' : 'Verified Facts'}
+                </div>
+                <ul className="text-xs text-slate-700 space-y-1 font-medium list-disc list-inside">
+                  {(beliefResult.facts || [
+                    lang === 'hi' ? 'डायबिटीज निरंतर नियंत्रण की मांग करती है।' : 'Chronic conditions require continuous management.'
+                  ]).map((f, i) => (
+                    <li key={i}>{f}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="p-3.5 bg-amber-50/60 rounded-xl border border-amber-200 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-950 uppercase tracking-wider">
+                  <AlertTriangle className="w-4 h-4 text-amber-600" />
+                  {lang === 'hi' ? 'मान्यताएं (Assumptions)' : 'Assumptions'}
+                </div>
+                <ul className="text-xs text-slate-700 space-y-1 font-medium list-disc list-inside">
+                  {(beliefResult.assumptions || [
+                    lang === 'hi' ? 'मान लेना कि सभी दवाएं नुकसान करती हैं।' : 'Assuming all prescribed drugs damage organs.'
+                  ]).map((a, i) => (
+                    <li key={i}>{a}</li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="p-3.5 bg-sky-50/60 rounded-xl border border-sky-200 space-y-2">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-sky-950 uppercase tracking-wider">
+                  <HelpCircle className="w-4 h-4 text-sky-600" />
+                  {lang === 'hi' ? 'किस्से (Anecdotes)' : 'Anecdotes'}
+                </div>
+                <ul className="text-xs text-slate-700 space-y-1 font-medium list-disc list-inside">
+                  {(beliefResult.anecdotes || [
+                    lang === 'hi' ? 'मित्रों द्वारा सुने गए व्यक्तिगत किस्से।' : 'Unverified friend or social anecdotes.'
+                  ]).map((an, i) => (
+                    <li key={i}>{an}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
+            {/* Evidence Comparison & Gaps */}
+            {beliefResult.evidenceComparison && (
+              <div className="p-4 bg-teal-50/40 rounded-xl border border-teal-200 space-y-1.5">
+                <span className="eyebrow text-teal-900">
+                  {lang === 'hi' ? 'चिकित्सीय साक्ष्य तुलना (WHO / NIDDK Consensus):' : 'Clinical Evidence Comparison (WHO / NIDDK):'}
+                </span>
+                <p className="body-sm text-slate-700 font-normal leading-relaxed">
+                  {beliefResult.evidenceComparison}
+                </p>
+              </div>
+            )}
+
+            {/* Empathetic Reflection */}
+            <div className="pt-2 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="eyebrow text-slate-500">
+                  {t.reflectionTitle}
+                </span>
                 <button
                   type="button"
                   onClick={handleToggleSpeech}
-                  className="px-3 py-1 rounded-xl border-2 border-forest-900 bg-white text-forest-900 hover:bg-emerald-50 hover:text-emerald-950 text-xs font-bold flex items-center gap-1.5 shadow-[2px_2px_0px_0px_#0F172A] transition-all"
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:text-emerald-700 hover:bg-emerald-50 text-xs font-semibold flex items-center gap-1.5 shadow-subtle transition-all"
                   title={lang === 'hi' ? 'सहानुभूतिपूर्ण सलाह सुनें' : 'Listen aloud to the empathetic advice'}
                 >
                   {isSpeaking ? (
@@ -227,28 +427,24 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
                     </>
                   ) : (
                     <>
-                      <Volume2 className="w-3.5 h-3.5 text-emerald-700" />
+                      <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
                       <span>{lang === 'hi' ? 'ऑडियो सुनें (TTS)' : 'Listen Aloud (TTS)'}</span>
                     </>
                   )}
                 </button>
-                <span className="brutal-badge bg-emerald-100 text-emerald-950 border-emerald-900 font-bold">
-                  {t.concernBadge} {beliefResult.concern.replace('_', ' ').toUpperCase()}
-                </span>
               </div>
+              <p className="body-lead font-medium text-slate-800 leading-relaxed bg-slate-50/70 p-4 rounded-xl border border-slate-200">
+                "{beliefResult.reply}"
+              </p>
             </div>
 
-            <p className="body-lead font-bold text-forest-950 leading-relaxed">
-              "{beliefResult.reply}"
-            </p>
-
-            {/* Teach-back question */}
-            <div className="p-5 bg-emerald-50/70 border-2 border-forest-900 rounded-xl space-y-3 mt-4 shadow-[2px_2px_0px_0px_#0A221C]">
+            {/* Socratic Teach-Back Interaction */}
+            <div className="p-5 bg-emerald-50/40 border border-emerald-200/90 rounded-2xl space-y-3 mt-4 shadow-subtle">
               <div className="flex items-center gap-2 text-forest-950 heading-sm">
-                <HelpCircle className="w-5 h-5 text-emerald-800" />
+                <HelpCircle className="w-5 h-5 text-emerald-700" />
                 <span>{t.teachBackTitle}</span>
               </div>
-              <p className="body-base italic font-medium leading-relaxed text-forest-900">
+              <p className="body-base italic font-normal leading-relaxed text-slate-700">
                 "{beliefResult.teachBackQuestion}"
               </p>
 
@@ -258,7 +454,7 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
                   value={teachBackAnswer}
                   onChange={(e) => setTeachBackAnswer(e.target.value)}
                   placeholder={t.teachBackPlaceholder}
-                  className="w-full rounded-xl border-2 border-forest-900 p-3 text-forest-900 focus:outline-none focus:ring-2 focus:ring-forest-900 text-sm font-medium bg-white"
+                  className="w-full rounded-xl border border-slate-300 p-3 text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 text-sm font-normal bg-white shadow-subtle"
                 />
 
                 <div className="flex justify-end">
@@ -266,7 +462,7 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
                     type="button"
                     onClick={handleEvaluateTeachBack}
                     disabled={isEvaluatingTeachBack || !teachBackAnswer.trim()}
-                    className="brutal-button inline-flex items-center gap-2 px-5 py-2.5 text-xs"
+                    className="btn-pine inline-flex items-center gap-2 px-5 py-2.5 text-xs"
                   >
                     {isEvaluatingTeachBack ? (
                       <>
@@ -274,7 +470,7 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
                       </>
                     ) : (
                       <>
-                        <Send className="w-3.5 h-3.5" /> {t.submitTeachBack}
+                        <Send className="w-3.5 h-3.5 text-emerald-300" /> {t.submitTeachBack}
                       </>
                     )}
                   </button>
@@ -285,30 +481,84 @@ export const BeliefEngine: React.FC<BeliefEngineProps> = ({
 
           {/* Teach-Back Evaluation Feedback */}
           {teachBackResult && (
-            <div className="brutal-card p-6 space-y-4">
-              <div className="flex items-center gap-2 pb-2 border-b-2 border-forest-900/10">
+            <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 shadow-card">
+              <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
                 {teachBackResult.comprehension === 'understood' ? (
-                  <CheckCircle2 className="w-5 h-5 text-emerald-800" />
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                 ) : (
-                  <HelpCircle className="w-5 h-5 text-amber-800" />
+                  <HelpCircle className="w-5 h-5 text-amber-600" />
                 )}
                 <h4 className="heading-md">
                   {t.feedbackTitle} ({teachBackResult.comprehension.toUpperCase()})
                 </h4>
               </div>
 
-              <p className="body-base text-forest-900">
+              <p className="body-base text-slate-700">
                 {teachBackResult.explanation}
               </p>
 
               {teachBackResult.nextQuestion && (
-                <div className="p-4 bg-cream-50 rounded-xl border-2 border-forest-900 space-y-1 shadow-[2px_2px_0px_0px_#0A221C]">
-                  <span className="eyebrow text-forest-800">{t.doctorQuestionLabel}</span>
+                <div className="p-4 bg-slate-50/80 rounded-xl border border-slate-200 space-y-1 shadow-subtle">
+                  <span className="eyebrow text-slate-500">{t.doctorQuestionLabel}</span>
                   <p className="body-lead font-bold text-forest-950">
                     "{teachBackResult.nextQuestion}"
                   </p>
                 </div>
               )}
+
+              {/* 3-Point Clinician Discussion Card (Step 4 of unified journey) */}
+              <div className="p-5 bg-gradient-to-br from-emerald-50/70 to-white rounded-2xl border border-emerald-200 space-y-3 shadow-card">
+                <div className="flex items-center justify-between gap-2 border-b border-emerald-100 pb-2 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <Stethoscope className="w-5 h-5 text-emerald-700" />
+                    <span className="heading-sm text-forest-950">
+                      {lang === 'hi' ? '3-बिंदु डॉक्टर चर्चा कार्ड (Clinician Discussion Card)' : '3-Point Clinician Discussion Card'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyDiscussionCard}
+                    className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 hover:text-emerald-700 hover:bg-emerald-50 text-xs font-semibold flex items-center gap-1.5 shadow-subtle transition-all"
+                  >
+                    {copiedCard ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        <span>{lang === 'hi' ? 'कॉपी हो गया!' : 'Card Copied!'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-slate-500" />
+                        <span>{lang === 'hi' ? 'कार्ड कॉपी करें' : 'Copy Doctor Card'}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <p className="text-xs text-slate-600 font-normal">
+                  {lang === 'hi'
+                    ? 'अपनी अगली क्लिनिक यात्रा में अपने डॉक्टर से यह प्रश्न पूछें ताकि आप बिना हिचकिचाहट अपने स्वास्थ्य का निर्णय ले सकें:'
+                    : 'Bring these targeted questions to your next clinical appointment to verify medication safety directly with your care team:'}
+                </p>
+
+                <div className="space-y-2 pt-1">
+                  <div className="p-3 bg-white rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 flex items-start gap-2 shadow-subtle">
+                    <span className="text-emerald-700 font-bold">1.</span>
+                    <span>{teachBackResult.nextQuestion || beliefResult.teachBackQuestion}</span>
+                  </div>
+                  {firewallResult?.clinicianQuestions?.[0] && (
+                    <div className="p-3 bg-white rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 flex items-start gap-2 shadow-subtle">
+                      <span className="text-emerald-700 font-bold">2.</span>
+                      <span>{firewallResult.clinicianQuestions[0]}</span>
+                    </div>
+                  )}
+                  {firewallResult?.clinicianQuestions?.[1] && (
+                    <div className="p-3 bg-white rounded-xl border border-slate-200 text-xs font-semibold text-slate-800 flex items-start gap-2 shadow-subtle">
+                      <span className="text-emerald-700 font-bold">3.</span>
+                      <span>{firewallResult.clinicianQuestions[1]}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
           )}
         </div>

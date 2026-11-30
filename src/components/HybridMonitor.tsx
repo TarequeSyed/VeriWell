@@ -55,107 +55,107 @@ export const HybridMonitor: React.FC<HybridMonitorProps> = ({ lang = 'en' }) => 
   return (
     <div className="space-y-8 max-w-4xl mx-auto">
       {/* Top Telemetry Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* On-Device Status */}
-        <div className="brutal-card p-5 space-y-2 shadow-[3px_3px_0px_0px_#0A221C]">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-2 shadow-card">
           <div className="flex items-center justify-between">
             <span className="eyebrow">{t.localNanoTitle}</span>
-            <Cpu className="w-5 h-5 text-emerald-800" />
+            <Cpu className="w-5 h-5 text-emerald-600" />
           </div>
           <div className="flex items-center gap-2">
-            <span className={`w-3 h-3 rounded-full border border-forest-900 ${deviceStatus === 'available' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-            <span className="text-xl font-mono font-black text-forest-900 capitalize">{deviceStatus}</span>
+            <span className={`w-2.5 h-2.5 rounded-full ${deviceStatus === 'available' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+            <span className="text-xl font-mono font-bold text-forest-950 capitalize">{deviceStatus}</span>
           </div>
-          <p className="text-[11px] font-mono text-forest-700 font-medium">
+          <p className="text-[11px] font-mono text-slate-500 font-medium">
             {t.promptApiSub}
           </p>
         </div>
 
         {/* Cloud AI Status */}
-        <div className="brutal-card p-5 space-y-2 shadow-[3px_3px_0px_0px_#0A221C]">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-2 shadow-card">
           <div className="flex items-center justify-between">
             <span className="eyebrow">{t.cloudAiTitle}</span>
-            <Cloud className="w-5 h-5 text-sky-800" />
+            <Cloud className="w-5 h-5 text-sky-600" />
           </div>
           <div className="flex items-center gap-2">
-            <span className={`w-3 h-3 rounded-full border border-forest-900 ${(!isSimulatedOffline && isOnline) ? 'bg-emerald-500' : 'bg-red-500'}`} />
-            <span className="text-xl font-mono font-black text-forest-900">{(!isSimulatedOffline && isOnline) ? (lang === 'hi' ? 'कनेक्टेड' : 'Connected') : (lang === 'hi' ? 'ऑफलाइन' : 'Offline')}</span>
+            <span className={`w-2.5 h-2.5 rounded-full ${(!isSimulatedOffline && isOnline) ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+            <span className="text-xl font-mono font-bold text-forest-950">{(!isSimulatedOffline && isOnline) ? (lang === 'hi' ? 'कनेक्टेड' : 'Connected') : (lang === 'hi' ? 'ऑफलाइन' : 'Offline')}</span>
           </div>
-          <p className="text-[11px] font-mono text-forest-700 font-medium">
+          <p className="text-[11px] font-mono text-slate-500 font-medium">
             {t.cloudAiSub}
           </p>
         </div>
 
         {/* Total Inferences */}
-        <div className="brutal-card p-5 space-y-2 shadow-[3px_3px_0px_0px_#0A221C]">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-2 shadow-card">
           <div className="flex items-center justify-between">
             <span className="eyebrow">{t.inferencesTitle}</span>
             <Activity className="w-5 h-5 text-forest-900" />
           </div>
-          <div className="text-3xl font-mono font-black text-forest-900">
+          <div className="text-3xl font-mono font-black text-forest-950">
             {traces.length}
           </div>
-          <p className="text-[11px] font-mono text-forest-700 font-medium">
+          <p className="text-[11px] font-mono text-slate-500 font-medium">
             {traces.filter(t => t.actualSource === 'ON_DEVICE').length} {lang === 'hi' ? 'ऑन-डिवाइस' : 'on-device'} | {traces.filter(t => t.actualSource === 'IN_CLOUD').length} {lang === 'hi' ? 'क्लाउड' : 'cloud'}
           </p>
         </div>
 
         {/* Judge Testing: Offline Simulator Toggle */}
-        <div className="brutal-card p-5 space-y-2 flex flex-col justify-between shadow-[3px_3px_0px_0px_#0A221C]">
+        <div className="bg-white border border-slate-200/90 rounded-2xl p-5 space-y-2 flex flex-col justify-between shadow-card">
           <div className="flex items-center justify-between">
             <span className="eyebrow">{t.offlineSimTitle}</span>
-            {isSimulatedOffline ? <WifiOff className="w-5 h-5 text-red-600" /> : <Wifi className="w-5 h-5 text-emerald-700" />}
+            {isSimulatedOffline ? <WifiOff className="w-5 h-5 text-rose-600" /> : <Wifi className="w-5 h-5 text-emerald-600" />}
           </div>
           <div>
             <button
               type="button"
               onClick={toggleOfflineSimulation}
-              className={`w-full py-2 px-3 rounded-xl text-xs font-black border-2 border-forest-950 transition-all ${
+              className={`w-full py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
                 isSimulatedOffline
-                  ? 'bg-red-600 text-white shadow-[2px_2px_0px_0px_#450a0a]'
-                  : 'bg-emerald-300 text-forest-950 shadow-[2px_2px_0px_0px_#0A221C] hover:bg-emerald-400'
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
               }`}
             >
               {isSimulatedOffline ? t.offlineSimButtonOn : t.offlineSimButtonOff}
             </button>
           </div>
-          <p className="text-[10px] text-forest-700 font-medium leading-tight">
+          <p className="text-[10px] text-slate-500 font-medium leading-tight">
             {t.offlineSimSub}
           </p>
         </div>
       </div>
 
       {/* Hardware & Diagnostics Details */}
-      <div className="brutal-card p-6 space-y-4 shadow-[4px_4px_0px_0px_#0A221C]">
-        <div className="flex items-center justify-between pb-3 border-b-2 border-forest-900/10">
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 shadow-card">
+        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <h3 className="heading-md flex items-center gap-2">
-            <ShieldCheck className="w-5 h-5 text-emerald-800" /> {t.archTitle}
+            <ShieldCheck className="w-5 h-5 text-emerald-700" /> {t.archTitle}
           </h3>
           <button
             type="button"
             onClick={checkAvailability}
             disabled={isChecking}
-            className="brutal-button-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
+            className="btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? 'animate-spin' : ''}`} /> {t.refreshButton}
           </button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          <div className="p-4 bg-emerald-50/70 rounded-xl border-2 border-forest-900 space-y-1.5 shadow-[2px_2px_0px_0px_#0A221C]">
+          <div className="p-4 bg-emerald-50/50 rounded-xl border border-emerald-200 space-y-1.5 shadow-subtle">
             <div className="heading-sm flex items-center gap-1.5 text-forest-950">
-              <Cpu className="w-4 h-4 text-emerald-800" /> {t.privateDomainTitle}
+              <Cpu className="w-4 h-4 text-emerald-700" /> {t.privateDomainTitle}
             </div>
-            <p className="body-sm text-forest-800">
+            <p className="body-sm text-slate-600 font-normal">
               {t.privateDomainDesc}
             </p>
           </div>
 
-          <div className="p-4 bg-sky-50/70 rounded-xl border-2 border-forest-900 space-y-1.5 shadow-[2px_2px_0px_0px_#0A221C]">
+          <div className="p-4 bg-sky-50/50 rounded-xl border border-sky-200 space-y-1.5 shadow-subtle">
             <div className="heading-sm flex items-center gap-1.5 text-forest-950">
-              <Cloud className="w-4 h-4 text-sky-800" /> {t.publicDomainTitle}
+              <Cloud className="w-4 h-4 text-sky-700" /> {t.publicDomainTitle}
             </div>
-            <p className="body-sm text-forest-800">
+            <p className="body-sm text-slate-600 font-normal">
               {t.publicDomainDesc}
             </p>
           </div>
@@ -163,13 +163,13 @@ export const HybridMonitor: React.FC<HybridMonitorProps> = ({ lang = 'en' }) => 
       </div>
 
       {/* Live Trace Logs */}
-      <div className="brutal-card p-6 space-y-4 shadow-[4px_4px_0px_0px_#0A221C]">
-        <h3 className="heading-md flex items-center gap-2 pb-3 border-b-2 border-forest-900/10">
-          <Clock className="w-5 h-5 text-forest-900" /> {t.liveTelemetryTitle}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-6 space-y-4 shadow-card">
+        <h3 className="heading-md flex items-center gap-2 pb-3 border-b border-slate-100">
+          <Clock className="w-5 h-5 text-slate-700" /> {t.liveTelemetryTitle}
         </h3>
 
         {traces.length === 0 ? (
-          <div className="text-center py-8 text-forest-700 text-sm font-medium italic">
+          <div className="text-center py-8 text-slate-500 text-sm font-normal italic">
             {t.noTraces}
           </div>
         ) : (
@@ -177,41 +177,41 @@ export const HybridMonitor: React.FC<HybridMonitorProps> = ({ lang = 'en' }) => 
             {traces.map((trace) => (
               <div
                 key={trace.id}
-                className="p-4 rounded-xl border-2 border-forest-900 bg-cream-50 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs shadow-[2px_2px_0px_0px_#0F2923]"
+                className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs shadow-subtle"
               >
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-black text-forest-950 text-sm">{trace.task}</span>
-                    <span className="text-forest-700 font-mono text-[11px] font-bold">{trace.timestamp}</span>
+                    <span className="font-bold text-slate-900 text-sm">{trace.task}</span>
+                    <span className="text-slate-500 font-mono text-[11px] font-medium">{trace.timestamp}</span>
                   </div>
                   {trace.details && (
-                    <p className="text-forest-800 text-xs font-medium">{trace.details}</p>
+                    <p className="text-slate-600 text-xs font-normal">{trace.details}</p>
                   )}
                 </div>
 
                 <div className="flex items-center gap-3">
-                  <span className="font-mono text-forest-900 bg-white border border-forest-900 px-2 py-1 rounded-md font-bold">
+                  <span className="font-mono text-slate-800 bg-white border border-slate-200 px-2.5 py-1 rounded-md font-bold shadow-subtle">
                     {trace.elapsedMs} ms
                   </span>
 
                   {trace.actualSource === 'ON_DEVICE' ? (
-                    <span className="brutal-badge bg-emerald-200 text-emerald-950 border-emerald-950 flex items-center gap-1">
+                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-mono text-xs font-bold flex items-center gap-1">
                       <Cpu className="w-3.5 h-3.5" /> ON_DEVICE
                     </span>
                   ) : trace.actualSource === 'IN_CLOUD' ? (
-                    <span className="brutal-badge bg-sky-200 text-sky-950 border-sky-950 flex items-center gap-1">
+                    <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 font-mono text-xs font-bold flex items-center gap-1">
                       <Cloud className="w-3.5 h-3.5" /> IN_CLOUD
                     </span>
                   ) : (
-                    <span className="brutal-badge bg-gray-200 text-gray-950 border-gray-950">
+                    <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 font-mono text-xs">
                       UNKNOWN
                     </span>
                   )}
 
                   {trace.outcome === 'ok' ? (
-                    <CheckCircle className="w-4 h-4 text-emerald-800" />
+                    <CheckCircle className="w-4 h-4 text-emerald-600" />
                   ) : (
-                    <XCircle className="w-4 h-4 text-red-700" />
+                    <XCircle className="w-4 h-4 text-rose-600" />
                   )}
                 </div>
               </div>
